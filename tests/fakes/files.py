@@ -2,10 +2,11 @@
 
 import errno
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Literal
 
+from vocatron.core.library.track import FoundFile
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
 
 
@@ -57,6 +58,7 @@ class InMemoryFileStore:
         self.unwritable: set[Path] = set()  # ``make_folder`` fails at or below these
         self.full: set[Path] = set()  # ``write_text`` fails at or below these: a full disk
         self.phantom_sizes: dict[Path, int] = {}  # big files that need no bytes
+        self.mtimes: dict[Path, int] = {}  # modification times in ns; a file without one has 0
 
     def add(self, path: Path, data: bytes = b"audio") -> None:
         """Put a file in the store (not counted as a write by Vocatron)."""
@@ -72,6 +74,21 @@ class InMemoryFileStore:
         return sorted(
             p for p in self.files if p.parent == folder and p.suffix.lower() in AUDIO_SUFFIXES
         )
+
+    def walk_audio(self, folder: Path, skip: Collection[Path] = ()) -> list[FoundFile]:
+        found: list[FoundFile] = []
+        for path in self.files:
+            if path.suffix.lower() not in AUDIO_SUFFIXES or not path.is_relative_to(folder):
+                continue
+            parts = path.relative_to(folder).parts
+            if any(part.startswith(".") for part in parts):
+                continue
+            if any(path.is_relative_to(folder_) for folder_ in skip):
+                continue
+            size = self.size(path)
+            assert size is not None
+            found.append(FoundFile("/".join(parts), size, self.mtimes.get(path, 0)))
+        return sorted(found)
 
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         return sorted(p for p in self.files if p.parent == folder and p.suffix.lower() in suffixes)

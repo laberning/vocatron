@@ -4,11 +4,12 @@ import hashlib
 import os
 import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from pathlib import Path
 from typing import Literal
 
+from vocatron.core.library.track import FoundFile
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
 
 CHUNK = 1 << 20
@@ -104,6 +105,15 @@ class FileLog:
             self._file.close()
 
 
+def _is_text(path: str) -> bool:
+    """Return whether ``path`` is valid text; a name in another encoding has no id or index row."""
+    try:
+        path.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 class LocalFileStore:
     """Files on the local disk."""
 
@@ -118,6 +128,34 @@ class LocalFileStore:
         return sorted(
             p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES
         )
+
+    def walk_audio(self, folder: Path, skip: Collection[Path] = ()) -> list[FoundFile]:
+        """List the audio files below ``folder``; see ``FileStore.walk_audio``."""
+        skipped = {path.absolute() for path in skip}
+        found: list[FoundFile] = []
+        root = folder.absolute()
+        pending = [root]
+        while pending:
+            try:
+                with os.scandir(pending.pop()) as listing:
+                    entries = list(listing)
+            except OSError:  # a folder that cannot be read has no songs for us
+                continue
+            for entry in entries:
+                if entry.name.startswith("."):
+                    continue
+                path = Path(entry.path)
+                if entry.is_dir(follow_symlinks=False):
+                    if path not in skipped:
+                        pending.append(path)
+                elif path.suffix.lower() in AUDIO_SUFFIXES:
+                    relative = path.relative_to(root).as_posix()
+                    if not _is_text(relative):
+                        continue
+                    with suppress(OSError):  # gone since the listing, or not readable
+                        info = entry.stat()  # follows a link to a file, as ``make`` does
+                        found.append(FoundFile(relative, info.st_size, info.st_mtime_ns))
+        return sorted(found)
 
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """List the files directly in ``folder`` that end in one of ``suffixes``, sorted."""

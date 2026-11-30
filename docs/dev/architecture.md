@@ -36,7 +36,7 @@ flowchart TB
   (`TextMeasurer`, `TextRasteriser`) are in `vocatron.core.measure`, because the layout in `core`
   calls them and `core` may not import `engines`. Both kinds come with fakes.
 - **Topic folders:** a topic with more than one module has a folder in `core` (`lyrics`,
-  `separation`, `alignment`, `layout`, `cdg`, `profiles`, `languages`); a topic of one module
+  `separation`, `alignment`, `layout`, `cdg`, `profiles`, `languages`, `library`); a topic of one module
   stays a flat module. The stage file of a topic with a folder is `<topic>/file.py`, the
   messages between the stage and its GPU worker are `<topic>/job.py`, and a one-module topic
   keeps its stage file in its module. The fast tests mirror the folders:

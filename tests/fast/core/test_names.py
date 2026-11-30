@@ -5,7 +5,14 @@ from pathlib import PurePosixPath
 from hypothesis import given
 from hypothesis import strategies as st
 
-from vocatron.core.names import FORBIDDEN, MAX_BYTES, RESERVED, resolve_collisions, safe_name
+from vocatron.core.names import (
+    FORBIDDEN,
+    MAX_BYTES,
+    RESERVED,
+    claim_name,
+    resolve_collisions,
+    safe_name,
+)
 
 texts = st.text(max_size=400)
 
@@ -74,3 +81,23 @@ def test_a_suffixed_name_does_not_collide_with_a_real_one() -> None:
     a, b, c = (PurePosixPath(f"/m/{n}.mp3") for n in "abc")
     result = resolve_collisions({a: "Song", b: "Song", c: "Song (2)"})
     assert len(set(result.values())) == 3
+
+
+def test_claim_name_numbers_a_name_that_is_taken_without_case() -> None:
+    assert claim_name("A - B", set()) == "A - B"
+    assert claim_name("A - B", {"a - b"}) == "A - B (2)"
+    assert claim_name("A - B", {"a - b", "a - b (2)"}) == "A - B (3)"
+    assert claim_name("A - B", {"a - b (2)"}) == "A - B"
+
+
+@given(st.lists(st.sampled_from(["a", "B", "b", "c"]), max_size=12))
+def test_claiming_names_one_after_the_other_never_clashes_or_changes_a_name(
+    wanted: list[str],
+) -> None:
+    taken: set[str] = set()
+    names: list[str] = []
+    for want in wanted:
+        name = claim_name(want, taken)
+        taken.add(name.casefold())
+        names.append(name)
+    assert len({name.casefold() for name in names}) == len(names)

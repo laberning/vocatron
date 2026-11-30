@@ -1,0 +1,106 @@
+"""Stage 1: ``vocatron library scan`` on fakes and on the real disk and SQLite (ADR-0059)."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from fakes.songs import FakeWorld
+from fakes.streams import Streams
+from vocatron.cli.commands import run_library_scan
+from vocatron.core.song import Tags
+from vocatron.engines.files import LocalFileStore
+from vocatron.engines.library_db import SqliteLibrary
+from vocatron.engines.protocols import LibraryError, LibraryIndex
+from vocatron.stages import library
+
+MUSIC = Path("/music")
+
+
+def scan(streams: Streams, folder: Path = MUSIC) -> int:
+    return run_library_scan(folder, output=None, config_file=None, edges=streams.edges)
+
+
+def test_the_scan_says_what_it_found_added_changed_and_removed(world: FakeWorld) -> None:
+    gone = world.add_song(MUSIC / "gone.mp3")
+    world.add_song(MUSIC / "a.mp3", Tags("Queen", "Radio Ga Ga", 240.0))
+    world.add_song(MUSIC / "sub" / "b.mp3")
+    first = Streams(world)
+    assert scan(first) == 0
+    assert first.out.getvalue() == "found 3 songs: 3 added, 0 changed, 0 removed\n"
+    del world.store.files[gone]
+    world.store.add(MUSIC / "a.mp3", b"other data")
+    second = Streams(world)
+    assert scan(second) == 0
+    assert second.out.getvalue() == "found 2 songs: 0 added, 1 changed, 1 removed\n"
+
+
+def test_the_scan_names_the_files_it_could_not_read(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "Abba - Waterloo.mp3", tags=None)
+    streams = Streams(world)
+    assert scan(streams) == 0
+    assert streams.out.getvalue().splitlines() == [
+        "found 1 song: 1 added, 0 changed, 0 removed",
+        "could not read the tags of 1 file (indexed by file name):",
+        "  Abba - Waterloo.mp3: cannot read Abba - Waterloo.mp3: not audio",
+    ]
+
+
+def test_a_long_scan_shows_how_far_it_is(world: FakeWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(library, "BATCH", 2)
+    monkeypatch.setattr("vocatron.cli.commands.BATCH", 2)
+    for n in range(5):
+        world.add_song(MUSIC / f"{n}.mp3")
+    streams = Streams(world)
+    scan(streams)
+    assert streams.out.getvalue().splitlines()[:2] == ["read 2 of 5 files", "read 4 of 5 files"]
+
+
+def test_a_path_that_is_not_a_folder_is_a_usage_error(world: FakeWorld) -> None:
+    streams = Streams(world)
+    assert scan(streams, Path("/nowhere")) == 2
+    assert streams.err.getvalue() == "error: /nowhere is not a folder\n"
+
+
+def test_an_index_that_cannot_be_used_is_a_usage_error_with_its_message(world: FakeWorld) -> None:
+    class Refusing:
+        def open(self, path: Path) -> LibraryIndex:
+            raise LibraryError("vocatron-library.db has schema version 9")
+
+    world.add_song(MUSIC / "a.mp3")
+    streams = Streams(world)
+    edges = replace(streams.edges, engines=replace(world.engines, library=Refusing()))
+    assert run_library_scan(MUSIC, output=None, config_file=None, edges=edges) == 2
+    assert "schema version 9" in streams.err.getvalue()
+
+
+def test_the_real_disk_and_sqlite_keep_the_index_between_runs(
+    world: FakeWorld, tmp_path: Path
+) -> None:
+    song = tmp_path / "Rock" / "a.mp3"
+    song.parent.mkdir()
+    song.write_bytes(b"audio")
+    (tmp_path / "karaoke").mkdir()
+    (tmp_path / "karaoke" / "made.mp3").write_bytes(b"audio")
+    world.tags.tags[song] = Tags("Queen", "Radio Ga Ga", 240.0)
+    engines = replace(world.engines, store=LocalFileStore(), library=SqliteLibrary())
+    streams = Streams(world)
+    edges = replace(streams.edges, engines=engines)
+    assert run_library_scan(tmp_path, output=None, config_file=None, edges=edges) == 0
+    assert (tmp_path / "karaoke" / "vocatron-library.db").is_file()
+    world.tags.reads.clear()
+    assert run_library_scan(tmp_path, output=None, config_file=None, edges=edges) == 0
+    assert world.tags.reads == []
+    assert streams.out.getvalue().splitlines() == [
+        "found 1 song: 1 added, 0 changed, 0 removed",
+        "found 1 song: 0 added, 0 changed, 0 removed",
+    ]
+
+
+def test_a_wrong_configuration_is_a_usage_error_and_nothing_is_scanned(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    world.store.write_text(Path("/work/vocatron.yaml"), "no_such_setting: 1\n")
+    streams = Streams(world)
+    assert scan(streams) == 2
+    assert streams.err.getvalue().startswith("error:")
+    assert world.library.indexes == []

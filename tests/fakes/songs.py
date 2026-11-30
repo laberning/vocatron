@@ -8,6 +8,7 @@ from fakes.acoustic import FakeAcousticModel
 from fakes.audio import FakeAudioReader
 from fakes.clock import FakeClock
 from fakes.files import InMemoryFileStore
+from fakes.library import InMemoryLibrary
 from fakes.lyrics import ENTCHEN, FakeLanguageDetector, FakeLyricsSource
 from fakes.measure import FixedMeasurer
 from fakes.models import FakeDownloader
@@ -52,6 +53,7 @@ class FakeWorld:
         self.packer = FakePacker(self.store)
         self.resources = FakeResources()
         self.audio = FakeAudioReader()
+        self.library = InMemoryLibrary()
         # The models are big; the fakes hand out placeholders for every one of them.
         self.downloader.phantoms = {f.url for spec in MODELS for f in spec.files}
         self.engines = Engines(
@@ -70,6 +72,7 @@ class FakeWorld:
             packer=self.packer,
             resources=self.resources,
             audio=self.audio,
+            library=self.library,
         )
 
     def use_real_font(self) -> None:

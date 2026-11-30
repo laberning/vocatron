@@ -251,6 +251,7 @@ ignore_decorators = [
     "@lyrics_app.command",
     "@profiles_app.default",
     "@profiles_app.command",
+    "@library_app.command",
 ]
 
 # ---------------------------------------------------------------- pytest, coverage (ADR-0004)

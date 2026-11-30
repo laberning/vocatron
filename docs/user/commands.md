@@ -8,6 +8,7 @@ vocatron --version
 vocatron make <path>
 vocatron render <path>
 vocatron status <path>
+vocatron library scan <folder>
 vocatron lyrics <path>
 vocatron lyrics show <path>
 vocatron lyrics approve <path>
@@ -178,6 +179,36 @@ running   3:01        -  Queen - Bicycle Race  separation 41%, about 3m 20s left
 running   6:30        -  Queen - Innuendo      interrupted in alignment
 3 songs: 1 ok, 0 review, 0 failed, 1 running, 1 interrupted in 7m 12s
 ```
+
+## library
+
+Keeps an index of a whole music folder, so that Vocatron can answer questions about a large
+collection at once instead of reading every file again.
+
+| Command | Does |
+|---|---|
+| `vocatron library scan <folder>` | Builds or updates the index of the music folder (`--output` and `--config` as for `make`) and prints how many songs it found, added, changed and removed. |
+
+The scan reads the audio files of the folder and of all its subfolders, but not the output folder,
+not hidden files and folders, and not a file whose name is not valid UTF-8 text (rename it to have
+it indexed). The first scan of a large collection reads the tags of every
+file once, which takes a while; a later scan only looks at the size and modification time of each
+file and reads the tags of the files that are new or changed. A file that is gone leaves the
+index (what was made of it stays on disk).
+
+```text
+found 1204 songs: 12 added, 3 changed, 1 removed
+could not read the tags of 1 file (indexed by file name):
+  Rock/broken.mp3: cannot read broken.mp3: not an audio file
+```
+
+- Artist, title and length are those `make` uses: the tags, else the file name split at the first
+  ` - `. A file whose tags cannot be read is listed, and indexed by its file name.
+- Exit code 0 when the scan ran, also when some tags could not be read; 2 for a path that is not a
+  folder, a configuration error, or an index file that a newer Vocatron made or that cannot be
+  opened or written.
+
+The index lies in the output folder: see [Files and folders](folders.md#the-library-index).
 
 ## lyrics
 

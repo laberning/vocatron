@@ -17,6 +17,7 @@ import vocatron
 from vocatron.cli.commands import (
     Edges,
     run_doctor,
+    run_library_scan,
     run_lyrics,
     run_lyrics_approve,
     run_lyrics_show,
@@ -38,6 +39,7 @@ from vocatron.engines.clock import SystemClock
 from vocatron.engines.downloader import Urllib3Downloader
 from vocatron.engines.files import LocalFileStore
 from vocatron.engines.language import LinguaDetector
+from vocatron.engines.library_db import SqliteLibrary
 from vocatron.engines.lrclib import LrclibSource
 from vocatron.engines.measure import PillowMeasurer
 from vocatron.engines.pack import ZipPacker
@@ -55,6 +57,8 @@ models_app = App(name="models", help="List the AI models Vocatron uses, or downl
 app.command(models_app)
 lyrics_app = App(name="lyrics", help="Find, check and approve the lyrics of songs.")
 app.command(lyrics_app)
+library_app = App(name="library", help="Index a music folder, to find its songs at once.")
+app.command(library_app)
 profiles_app = App(
     name="profiles", help="List the style profiles, check an own profile or copy a built-in one."
 )
@@ -113,6 +117,7 @@ def real_engines() -> Engines:
         packer=ZipPacker(),
         resources=resources,
         audio=FfmpegAudioReader(),
+        library=SqliteLibrary(),
     )
 
 
@@ -245,6 +250,23 @@ def status(path: Path, *, output: Output = None, config: ConfigFile = None) -> i
         config: Configuration file; default: vocatron.yaml in the current folder.
     """
     return run_status(path.resolve(), output=output, config_file=config, edges=real_edges())
+
+
+@library_app.command(name="scan")
+def library_scan(folder: Path, *, output: Output = None, config: ConfigFile = None) -> int:
+    """Scan a music folder into its library index and say what changed.
+
+    Finds the audio files of the folder and its subfolders (not the output folder, not hidden
+    files and folders) and keeps their artist, title and length in `vocatron-library.db` in the
+    output folder. A second scan reads only the files that are new or changed (size or
+    modification time) and drops those that are gone.
+
+    Args:
+        folder: The music folder.
+        output: Output folder; a relative path is relative to the current folder.
+        config: Configuration file; default: vocatron.yaml in the current folder.
+    """
+    return run_library_scan(folder.resolve(), output=output, config_file=config, edges=real_edges())
 
 
 @models_app.default

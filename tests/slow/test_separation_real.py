@@ -19,6 +19,7 @@ import torch
 
 from fakes.audio import read_audio, sdr_db
 from fakes.files import InMemoryFileStore
+from fakes.library import InMemoryLibrary
 from fakes.lyrics import FakeLanguageDetector, FakeLyricsSource
 from fakes.measure import FixedMeasurer
 from fakes.pack import FakePacker
@@ -204,6 +205,7 @@ def test_the_stage_separates_a_whole_song_through_the_worker_process(
         packer=FakePacker(InMemoryFileStore()),
         resources=PackageResources(),
         audio=FfmpegAudioReader(),
+        library=InMemoryLibrary(),  # the stage does not index
     )
     (song,) = discover(corpus_song(SONG), config, engines)
     engines.store.make_folder(song.work_dir)

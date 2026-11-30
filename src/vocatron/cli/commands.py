@@ -38,11 +38,12 @@ from vocatron.core.profiles.copy import copy_text, default_name, valid_name
 from vocatron.core.profiles.model import BUILTIN_PROFILES, is_name, override_keys
 from vocatron.core.report import exit_code_of
 from vocatron.core.status import EXIT_FAILED, EXIT_USAGE
-from vocatron.engines.protocols import DownloadError, SystemProbe
+from vocatron.engines.protocols import DownloadError, LibraryError, SystemProbe
 from vocatron.stages.alignment import load_alignment
 from vocatron.stages.batch import Hooks, Options, StopFlag, run_batch
 from vocatron.stages.config import Config
 from vocatron.stages.doctor import run_checks
+from vocatron.stages.library import BATCH, ScanReport, scan
 from vocatron.stages.lyrics import LYRICS_STAGE, approve, load_lyrics
 from vocatron.stages.models import ModelFolder, fetch
 from vocatron.stages.profiles import (
@@ -565,4 +566,50 @@ def run_profiles_copy(
     edges.engines.store.write_text(path, copy_text(text, source, name, version, chosen_by))
     print_line(edges.console, f"wrote {path}")
     print_line(edges.console, f"check it with: vocatron profiles check {chosen_by}")
+    return 0
+
+
+def _plural(count: int, word: str) -> str:
+    """Return ``1 song`` or ``2 songs``."""
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def _scan_lines(report: ScanReport) -> list[str]:
+    """Return the lines that tell what a scan found."""
+    lines = [
+        f"found {_plural(report.found, 'song')}: {report.added} added, "
+        f"{report.changed} changed, {report.removed} removed"
+    ]
+    if report.unreadable:
+        lines.append(
+            f"could not read the tags of {_plural(len(report.unreadable), 'file')} "
+            "(indexed by file name):"
+        )
+        lines.extend(f"  {one.path}: {one.error}" for one in report.unreadable)
+    return lines
+
+
+def run_library_scan(
+    folder: Path, *, output: str | None, config_file: Path | None, edges: Edges
+) -> int:
+    """Scan a music folder into its library index and print what changed.
+
+    Returns:
+        The exit code: 0 when the scan ran (also when some tags could not be read), 2 on a usage
+        or configuration error or an index that cannot be used.
+    """
+    config = _load_or_fail(output, config_file, edges)
+    if isinstance(config, int):
+        return config
+
+    def progress(done: int, total: int) -> None:
+        if done % BATCH == 0 and done < total:
+            print_line(edges.console, f"read {done} of {total} files")
+
+    try:
+        report = scan(folder, config, edges.engines, progress)
+    except (UsageError, LibraryError) as error:
+        return _fail(edges.error_console, [str(error)])
+    for line in _scan_lines(report):
+        print_line(edges.console, line)
     return 0

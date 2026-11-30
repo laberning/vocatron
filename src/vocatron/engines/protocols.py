@@ -4,7 +4,7 @@ Every protocol has a fake in ``tests/fakes`` so the whole pipeline runs without 
 a real clock in the fast tests.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +13,7 @@ from typing import Literal, Protocol
 from vocatron.core.alignment.chunks import Emissions
 from vocatron.core.alignment.job import AcousticResult, AcousticSetup
 from vocatron.core.languages import Detected
+from vocatron.core.library.track import FoundFile, Stamp, Track
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.models import ModelFile
 from vocatron.core.presets import AudioSettings, Preset
@@ -295,6 +296,19 @@ class FileStore(Protocol):
         """List the audio files directly in ``folder`` (no subfolders), sorted by name."""
         ...
 
+    def walk_audio(self, folder: Path, skip: Collection[Path] = ()) -> list[FoundFile]:
+        """List the audio files in ``folder`` and its subfolders with size and modification time.
+
+        Hidden files and folders (names that start with a dot) and the folders in ``skip`` (with
+        everything below them) are left out; so is a file that cannot be looked at, and one whose
+        path is not valid UTF-8 text. Symbolic links to folders are not followed.
+
+        Returns:
+            The files sorted by path, each with its path relative to ``folder`` (``/`` as the
+            separator).
+        """
+        ...
+
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """List the files directly in ``folder`` that end in one of ``suffixes``, sorted by name.
 
@@ -348,6 +362,58 @@ class FileStore(Protocol):
                 by another process (a GPU worker writes to the song log itself): each line once,
                 in the order of the file, the last ones at the latest when ``close`` returns.
                 The lines that were in the file before are not handed on.
+        """
+        ...
+
+
+class LibraryError(Exception):
+    """The library index cannot be used: its schema is too new, or the file is not an index."""
+
+
+class LibraryIndex(Protocol):
+    """The stored index of a music folder (ADR-0059); readable from several threads."""
+
+    def stamps(self) -> dict[str, Stamp]:
+        """Return the size and modification time of every indexed file, by relative path."""
+        ...
+
+    def names(self) -> set[str]:
+        """Return the names in use, each folded with ``str.casefold``."""
+        ...
+
+    def get(self, item_id: str) -> Track | None:
+        """Return the song with this id, or ``None``."""
+        ...
+
+    def count(self) -> int:
+        """Return the number of songs in the index."""
+        ...
+
+    def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:
+        """Remove the songs with the paths in ``remove``, then add or replace ``put``.
+
+        All in one transaction: readers see the index before or after, never in between. A song
+        is replaced when its id is already in the index.
+
+        Raises:
+            LibraryError: If the index cannot be written.
+        """
+        ...
+
+    def close(self) -> None:
+        """Close the index; calling it again does nothing."""
+        ...
+
+
+class LibraryOpener(Protocol):
+    """Opens the index stored in a file, and makes it when the file is not there."""
+
+    def open(self, path: Path) -> LibraryIndex:
+        """Open (or make) the index at ``path``; an older schema is migrated.
+
+        Raises:
+            LibraryError: If the file has a newer schema than this Vocatron knows, or is not a
+                library index.
         """
         ...
 

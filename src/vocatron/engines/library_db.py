@@ -1,0 +1,194 @@
+"""The library index in a SQLite file (ADR-0059).
+
+The file is in WAL mode, so readers are never blocked by the scan that writes. Every thread uses
+a connection of its own. The schema version is SQLite's ``user_version``; ``MIGRATIONS`` is the
+list of steps, and the version of a file is the number of steps that were applied to it.
+"""
+
+import sqlite3
+import threading
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from vocatron.core.library.track import Stamp, Track
+from vocatron.engines.protocols import LibraryError
+
+BUSY_SECONDS = 30.0  # how long a writer waits for another writer before it gives up
+
+type Migration = Callable[[sqlite3.Connection], None]
+
+COLUMNS = "id, path, size, mtime_ns, artist, title, name, duration, tag_error"
+
+
+def _create_tracks(db: sqlite3.Connection) -> None:
+    """Version 1: the songs of the folder."""
+    db.execute(
+        """
+        CREATE TABLE tracks (
+            id TEXT PRIMARY KEY,
+            path TEXT NOT NULL UNIQUE,
+            size INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            artist TEXT,
+            title TEXT NOT NULL,
+            name TEXT NOT NULL,
+            duration REAL,
+            tag_error TEXT
+        )
+        """
+    )
+
+
+MIGRATIONS: tuple[Migration, ...] = (_create_tracks,)
+"""The steps from an empty file to the newest schema; step ``n`` leads to version ``n + 1``. A
+step is added at the end and never changed afterwards."""
+
+
+def _row(track: Track) -> tuple[object, ...]:
+    """Return the values of ``track`` in the order of ``COLUMNS``."""
+    return (
+        track.id,
+        track.path,
+        track.size,
+        track.mtime_ns,
+        track.artist,
+        track.title,
+        track.name,
+        track.duration,
+        track.tag_error,
+    )
+
+
+def _roll_back(db: sqlite3.Connection) -> None:
+    """Undo the open transaction; SQLite may have undone it already after some errors."""
+    if db.in_transaction:
+        db.execute("ROLLBACK")
+
+
+class SqliteIndex:
+    """One open library index; every method may be called from any thread."""
+
+    def __init__(self, path: Path, migrations: Sequence[Migration]) -> None:
+        """Open ``path`` and bring its schema up to date.
+
+        Raises:
+            LibraryError: If the file is not a library index or has a newer schema.
+        """
+        self._path = path
+        self._local = threading.local()
+        self._lock = threading.Lock()
+        self._connections: list[sqlite3.Connection] = []
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._migrate(migrations)
+        except (OSError, sqlite3.OperationalError) as error:
+            self.close()
+            raise LibraryError(f"cannot open {path}: {error}") from error
+        except sqlite3.DatabaseError as error:
+            self.close()
+            raise LibraryError(f"{path.name} is not a library index: {error}") from error
+        except LibraryError:
+            self.close()
+            raise
+
+    def _connection(self) -> sqlite3.Connection:
+        """Return the connection of the calling thread, opening it on first use."""
+        db: sqlite3.Connection | None = getattr(self._local, "db", None)
+        if db is None:
+            # Autocommit: the transactions are written out. Other threads close it, never use it.
+            db = sqlite3.connect(
+                self._path, timeout=BUSY_SECONDS, isolation_level=None, check_same_thread=False
+            )
+            with self._lock:  # listed first, so ``close`` also closes one that fails below
+                self._connections.append(db)
+            db.execute("PRAGMA journal_mode=WAL")
+            self._local.db = db
+        return db
+
+    def _migrate(self, migrations: Sequence[Migration]) -> None:
+        """Run the steps this file has not had yet, in one transaction."""
+        db = self._connection()
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            (version,) = db.execute("PRAGMA user_version").fetchone()
+            if version > len(migrations):
+                raise LibraryError(
+                    f"{self._path.name} has schema version {version}, but this Vocatron knows "
+                    f"up to {len(migrations)}: use the Vocatron that made it, or delete the file "
+                    "to scan again"
+                )
+            for step in migrations[version:]:
+                step(db)
+            db.execute(f"PRAGMA user_version = {len(migrations)}")
+            db.execute("COMMIT")
+        except BaseException:
+            _roll_back(db)
+            raise
+
+    def stamps(self) -> dict[str, Stamp]:
+        """Return the size and modification time of every indexed file, by relative path."""
+        rows = self._connection().execute("SELECT path, size, mtime_ns FROM tracks")
+        return {path: Stamp(size, mtime_ns) for path, size, mtime_ns in rows}
+
+    def names(self) -> set[str]:
+        """Return the names in use, each folded with ``str.casefold``."""
+        rows = self._connection().execute("SELECT name FROM tracks")
+        return {name.casefold() for (name,) in rows}
+
+    def get(self, item_id: str) -> Track | None:
+        """Return the song with this id, or ``None``."""
+        row = (
+            self._connection()
+            .execute(f"SELECT {COLUMNS} FROM tracks WHERE id = ?", (item_id,))
+            .fetchone()
+        )
+        return None if row is None else Track(**dict(zip(COLUMNS.split(", "), row, strict=True)))
+
+    def count(self) -> int:
+        """Return the number of songs in the index."""
+        (count,) = self._connection().execute("SELECT COUNT(*) FROM tracks").fetchone()
+        return count
+
+    def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:
+        """Remove the songs with the paths in ``remove``, then add or replace ``put``.
+
+        Raises:
+            LibraryError: If the file cannot be written (read-only, full, or held by another
+                writer for longer than ``BUSY_SECONDS``).
+        """
+        db = self._connection()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                db.executemany("DELETE FROM tracks WHERE path = ?", [(path,) for path in remove])
+                db.executemany(
+                    f"INSERT OR REPLACE INTO tracks ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [_row(track) for track in put],
+                )
+                db.execute("COMMIT")
+            except BaseException:
+                _roll_back(db)
+                raise
+        except sqlite3.OperationalError as error:
+            raise LibraryError(f"cannot write {self._path}: {error}") from error
+
+    def close(self) -> None:
+        """Close the connections of all threads; calling it again does nothing."""
+        with self._lock:
+            connections = self._connections
+            self._connections = []
+        for db in connections:
+            db.close()
+        self._local = threading.local()
+
+
+class SqliteLibrary:
+    """Opens library indexes stored in SQLite files."""
+
+    def __init__(self, migrations: Sequence[Migration] = MIGRATIONS) -> None:
+        """Use ``migrations`` as the schema steps (the tests give shorter and longer lists)."""
+        self._migrations = migrations
+
+    def open(self, path: Path) -> SqliteIndex:
+        """Open (or make) the index at ``path``; see ``LibraryOpener.open``."""
+        return SqliteIndex(path, self._migrations)

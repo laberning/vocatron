@@ -5,7 +5,7 @@ or space, no reserved device name, bounded length. Making a name safe twice chan
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from pathlib import PurePath
 
 FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
@@ -45,11 +45,28 @@ def safe_name(text: str) -> str:
     return _truncate(name).strip(" .") or FALLBACK
 
 
+def claim_name(wanted: str, taken: Set[str]) -> str:
+    """Return ``wanted``, or ``wanted`` with `` (2)``, `` (3)`` and so on, the first that is free.
+
+    Names are compared without case. The caller adds the result, folded with ``str.casefold``,
+    to ``taken`` before the next call.
+
+    Args:
+        wanted: The safe name the song would like.
+        taken: The names in use, each folded with ``str.casefold``.
+    """
+    name, number = wanted, 1
+    while name.casefold() in taken:
+        number += 1
+        name = f"{wanted} ({number})"
+    return name
+
+
 def resolve_collisions[P: PurePath](wanted: Mapping[P, str]) -> dict[P, str]:
     """Give every source a unique name, stable for the same set of sources.
 
     Sources are handled in sorted order; the first one keeps its name, later ones with the same
-    name (compared case-insensitively) get `` (2)``, `` (3)`` and so on.
+    name (compared case-insensitively) get `` (2)``, `` (3)`` and so on (``claim_name``).
 
     Args:
         wanted: Source path to the safe name it would like.
@@ -60,11 +77,7 @@ def resolve_collisions[P: PurePath](wanted: Mapping[P, str]) -> dict[P, str]:
     taken: set[str] = set()
     result: dict[P, str] = {}
     for source in sorted(wanted):
-        base = wanted[source]
-        name, number = base, 1
-        while name.casefold() in taken:
-            number += 1
-            name = f"{base} ({number})"
+        name = claim_name(wanted[source], taken)
         taken.add(name.casefold())
         result[source] = name
     return result

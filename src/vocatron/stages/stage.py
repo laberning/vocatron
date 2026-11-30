@@ -23,6 +23,7 @@ from vocatron.engines.protocols import (
     Downloader,
     FileStore,
     LanguageDetector,
+    LibraryOpener,
     LyricsSource,
     Mp3Encoder,
     Packer,
@@ -57,6 +58,7 @@ class Engines:
     packer: Packer
     resources: Resources
     audio: AudioReader
+    library: LibraryOpener
 
 
 @dataclass(frozen=True)

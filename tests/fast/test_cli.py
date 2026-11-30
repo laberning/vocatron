@@ -115,3 +115,14 @@ def test_make_rejects_an_unknown_preset_like_render(world: FakeWorld) -> None:
             )
         assert code != 0
         assert "--preset" in streams.err.getvalue()
+
+
+def test_library_scan_runs_the_scan_on_the_real_wiring(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (tmp_path / "Queen - Radio Ga Ga.mp3").write_bytes(b"not audio")  # indexed by its name
+    assert run(["library", "scan", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "found 1 song: 1 added, 0 changed, 0 removed" in out
+    assert (tmp_path / "karaoke" / "vocatron-library.db").is_file()
+    assert run(["library", "--help"]) == 0
