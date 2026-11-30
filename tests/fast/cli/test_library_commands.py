@@ -7,7 +7,7 @@ import pytest
 
 from fakes.songs import FakeWorld
 from fakes.streams import Streams
-from vocatron.cli.commands import run_library_scan
+from vocatron.cli.commands import run_library_scan, run_library_search
 from vocatron.core.song import Tags
 from vocatron.engines.files import LocalFileStore
 from vocatron.engines.library_db import SqliteLibrary
@@ -15,6 +15,16 @@ from vocatron.engines.protocols import LibraryError, LibraryIndex
 from vocatron.stages import library
 
 MUSIC = Path("/music")
+
+
+class Refusing:
+    """A library whose index has a schema this Vocatron does not know."""
+
+    def exists(self, path: Path) -> bool:
+        return True
+
+    def open(self, path: Path) -> LibraryIndex:
+        raise LibraryError("vocatron-library.db has schema version 9")
 
 
 def scan(streams: Streams, folder: Path = MUSIC) -> int:
@@ -63,10 +73,6 @@ def test_a_path_that_is_not_a_folder_is_a_usage_error(world: FakeWorld) -> None:
 
 
 def test_an_index_that_cannot_be_used_is_a_usage_error_with_its_message(world: FakeWorld) -> None:
-    class Refusing:
-        def open(self, path: Path) -> LibraryIndex:
-            raise LibraryError("vocatron-library.db has schema version 9")
-
     world.add_song(MUSIC / "a.mp3")
     streams = Streams(world)
     edges = replace(streams.edges, engines=replace(world.engines, library=Refusing()))
@@ -102,5 +108,86 @@ def test_a_wrong_configuration_is_a_usage_error_and_nothing_is_scanned(world: Fa
     world.store.write_text(Path("/work/vocatron.yaml"), "no_such_setting: 1\n")
     streams = Streams(world)
     assert scan(streams) == 2
+    assert streams.err.getvalue().startswith("error:")
+    assert world.library.indexes == []
+
+
+def search(streams: Streams, query: str, limit: int = 50, folder: Path = MUSIC) -> int:
+    return run_library_search(
+        folder, query, limit, output=None, config_file=None, edges=streams.edges
+    )
+
+
+def add_catalogue(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3", Tags("Queen", "Radio Ga Ga", 240.0))
+    world.add_song(MUSIC / "b.mp3", Tags("Queen", "Bohemian Rhapsody", 355.0))
+    world.add_song(MUSIC / "c.mp3", Tags(None, "Rhapsody in Blue", None))
+
+
+def test_a_search_prints_artist_title_and_length_best_first(world: FakeWorld) -> None:
+    add_catalogue(world)
+    scan(Streams(world))
+    streams = Streams(world)
+    assert search(streams, "rhap") == 0
+    assert streams.out.getvalue().splitlines() == [
+        "-      Rhapsody in Blue  -",
+        "Queen  Bohemian Rhapsody  5:55",
+    ]
+
+
+def test_a_search_in_a_folder_without_an_index_scans_it_first(world: FakeWorld) -> None:
+    add_catalogue(world)
+    streams = Streams(world)
+    assert search(streams, "queen radio") == 0
+    assert streams.out.getvalue().splitlines() == [
+        "found 3 songs: 3 added, 0 changed, 0 removed",
+        "Queen  Radio Ga Ga  4:00",
+    ]
+
+
+def test_a_search_does_not_scan_again_when_the_index_is_there(world: FakeWorld) -> None:
+    add_catalogue(world)
+    scan(Streams(world))
+    reads = len(world.tags.reads)
+    streams = Streams(world)
+    assert search(streams, "queen") == 0
+    assert len(world.tags.reads) == reads
+    assert not streams.out.getvalue().startswith("found")
+
+
+def test_nothing_found_is_said_and_is_not_an_error(world: FakeWorld) -> None:
+    add_catalogue(world)
+    for query in ("zzz", "", "- ' \""):
+        streams = Streams(world)
+        assert search(streams, query) == 0
+        assert streams.out.getvalue().splitlines()[-1] == "no songs match"
+
+
+def test_the_limit_cuts_the_list(world: FakeWorld) -> None:
+    add_catalogue(world)
+    streams = Streams(world)
+    assert search(streams, "queen", limit=1) == 0
+    assert len(streams.out.getvalue().splitlines()) == 2  # the scan line and one song
+
+
+def test_a_search_in_a_path_that_is_not_a_folder_is_a_usage_error(world: FakeWorld) -> None:
+    streams = Streams(world)
+    assert search(streams, "queen", folder=Path("/nowhere")) == 2
+    assert streams.err.getvalue() == "error: /nowhere is not a folder\n"
+
+
+def test_an_unusable_index_stops_a_search_with_its_message(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    streams = Streams(world)
+    edges = replace(streams.edges, engines=replace(world.engines, library=Refusing()))
+    assert run_library_search(MUSIC, "a", 5, output=None, config_file=None, edges=edges) == 2
+    assert "schema version 9" in streams.err.getvalue()
+
+
+def test_a_wrong_configuration_stops_a_search_too(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    world.store.write_text(Path("/work/vocatron.yaml"), "no_such_setting: 1\n")
+    streams = Streams(world)
+    assert search(streams, "a") == 2
     assert streams.err.getvalue().startswith("error:")
     assert world.library.indexes == []

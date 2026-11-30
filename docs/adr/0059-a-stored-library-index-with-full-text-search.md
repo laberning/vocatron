@@ -49,9 +49,11 @@ of the provider (ADR-0061), so a restart loses nothing.
   an earlier one. This differs from a folder given to `make`, where the sorted order decides.
 - **The search.** The words of the query are cleaned of everything that is not a letter or a
   digit; every word must begin a word of the artist or the title (`boh rhap` finds "Bohemian
-  Rhapsody"); upper and lower case and accents do not matter. Results are ordered by the
-  relevance SQLite computes, then artist, then title, and cut at a limit. A query without a
-  letter or digit finds nothing.
+  Rhapsody"); upper and lower case do not matter, and neither do accents on Latin letters.
+  SQLite's tokenizer decides what a word is and how it is folded, for the query and for the
+  tags alike, so words of any script find themselves. Results are ordered by the relevance
+  SQLite computes, then artist, then title, and cut at a limit. A query without a letter or
+  digit finds nothing.
 - **Commands.** `vocatron library scan <folder>` scans and says what it found, changed and
   removed; `vocatron library search <folder> <words>` prints the matches.
 - **Layers.** The search expression, the item id and the comparison of a file with its index row

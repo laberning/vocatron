@@ -188,6 +188,7 @@ collection at once instead of reading every file again.
 | Command | Does |
 |---|---|
 | `vocatron library scan <folder>` | Builds or updates the index of the music folder (`--output` and `--config` as for `make`) and prints how many songs it found, added, changed and removed. |
+| `vocatron library search <folder> <words>` | Prints the songs of the music folder that match the words (artist, title, length), best first; `--limit` (default 50) cuts the list. A folder without an index is scanned first. |
 
 The scan reads the audio files of the folder and of all its subfolders, but not the output folder,
 not hidden files and folders, and not a file whose name is not valid UTF-8 text (rename it to have
@@ -207,6 +208,25 @@ could not read the tags of 1 file (indexed by file name):
 - Exit code 0 when the scan ran, also when some tags could not be read; 2 for a path that is not a
   folder, a configuration error, or an index file that a newer Vocatron made or that cannot be
   opened or written.
+
+### Searching
+
+```text
+$ vocatron library search ~/Music boh rhap
+Queen  Bohemian Rhapsody  5:55
+```
+
+- Every word must begin a word of the artist or the title; the order of the words does not
+  matter, and neither do upper and lower case or accents (`cafe` finds "Café"). Accents are left
+  out only on Latin letters: in other scripts, such as Greek or Cyrillic, type them as in the
+  tag. Part of a word from its middle, and typing errors, find nothing.
+- Quotes, `*`, `-`, `OR` and other signs are no operators: they only separate words. A search
+  without a letter or digit finds nothing. Words that begin with `-` go after `--`
+  (`vocatron library search ~/Music -- -rain`); otherwise they are read as options.
+- The best matches come first (the shorter the artist and title around the words, the better),
+  then by artist and title. A song without an artist shows `-`.
+- The search reads the index as it is; run `library scan` first to see new files. Without an index
+  the search scans the folder first. Nothing found prints `no songs match` and exits with 0.
 
 The index lies in the output folder: see [Files and folders](folders.md#the-library-index).
 

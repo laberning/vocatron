@@ -1,8 +1,9 @@
 """The conformance kit of library indexes (ADR-0059): what every ``LibraryOpener`` must do.
 
 An index stores the songs of a music folder, keeps them across a close and a new open, and
-changes them in one step. The tests in ``tests/fast/engines/test_library_index.py`` run the kit
-over the in-memory fake and the SQLite adapter.
+changes them in one step, and finds them by the beginnings of the words of artist and title. The
+tests in ``tests/fast/engines/test_library_index.py`` run the kit over the in-memory fake and the
+SQLite adapter.
 """
 
 import threading
@@ -29,7 +30,9 @@ def make_track(path: str, name: str | None = None, size: int = 1, mtime_ns: int 
 
 def check_library(opener: LibraryOpener, file: Path) -> None:
     """Run the kit on ``opener`` with the index file ``file``; a failing check raises."""
+    assert not opener.exists(file)
     index = opener.open(file)
+    assert opener.exists(file)
     assert index.count() == 0
     assert index.stamps() == {}
     assert index.get(item_id("a.mp3")) is None
@@ -99,3 +102,86 @@ def check_threads(opener: LibraryOpener, file: Path) -> None:
     assert problems == []
     assert index.count() == 200
     index.close()
+
+
+SONGS: dict[str, tuple[str | None, str]] = {
+    "silver": ("Aurora Vale", "Silver Lining"),
+    "golden": ("Aurora Vale", "Golden Hour"),
+    "rain": ("Boris Quill", "Silver Rain"),
+    "cafe": ("\u00c9mile Dufour", "Caf\u00e9 Noir"),
+    "autumn": ("Zed Zephyr", "Autumn Leaves"),
+    "loud": ("UPPER CASE", "Loud Words"),
+    "wind": (None, "Wind Chime"),
+    "evening": (
+        "\u0422\u0438\u0445\u0438\u0439 \u0425\u043e\u0440",
+        "\u0412\u0435\u0447\u0435\u0440",
+    ),
+    "new": ("Asha Devi", "\u0928\u092f\u093e \u0917\u093e\u0928\u093e"),
+}
+"""Invented songs by key. The ones that are compared in order have as many words each, so that
+their relevance is the same and the order is artist, then title."""
+
+SEARCHES: tuple[tuple[str, int, list[str]], ...] = (
+    # (query, limit, keys of the songs expected, in order)
+    ("silv", 10, ["silver", "rain"]),  # a beginning; same relevance, so artist decides
+    ("aur", 10, ["golden", "silver"]),  # same artist, so title decides
+    ("lin silver", 10, ["silver"]),  # two words, in any order
+    ("silver lin", 10, ["silver"]),
+    ("SILV", 10, ["silver", "rain"]),  # case
+    ("cafe", 10, ["cafe"]),  # accents in the tag, none in the query
+    ("CAF\u00c9 emile", 10, ["cafe"]),  # accents and case in the query
+    ("upper case loud", 10, ["loud"]),
+    ("chime wind", 10, ["wind"]),  # a song without an artist
+    ("\u0432\u0435\u0447\u0435\u0440 \u0442\u0438\u0445", 10, ["evening"]),  # Cyrillic, case
+    ("\u0412\u0415\u0427", 10, ["evening"]),
+    ("\u0442\u0438\u0445\u0438\u0439", 10, ["evening"]),  # a letter SQLite does not fold
+    ("\u0917\u093e\u0928", 10, ["new"]),  # Devanagari, a vowel sign inside the word
+    ("\u0928\u092f\u093e asha", 10, ["new"]),
+    ("ilver", 10, []),  # inside a word: not found
+    ("silver zzz", 10, []),  # a word that begins none
+    ("", 10, []),
+    ("  - ' \" * ( ) ", 10, []),  # no letter or digit
+    ('"silv', 10, ["silver", "rain"]),  # signs only separate
+    ("silv*", 10, ["silver", "rain"]),
+    ("silv -rain", 10, ["rain"]),  # not an operator: both words must match
+    ("silv OR zed", 10, []),  # OR is a word like any other
+    ("NOT silv", 10, []),
+    ("NEAR(silv rain)", 10, []),
+    ("silv", 1, ["silver"]),  # cut at the limit
+    ("silv", 0, []),
+    ("silv", -3, []),
+)
+"""Queries with their limit and the songs they find, best first."""
+
+
+def check_search(opener: LibraryOpener, file: Path) -> None:
+    """Run the search cases on ``opener`` with the index file ``file``; a failing check raises."""
+    index = opener.open(file)
+    tracks = {
+        key: make_track(f"{key}.mp3").model_copy(update={"artist": artist, "title": title})
+        for key, (artist, title) in SONGS.items()
+    }
+    assert index.search("silv", 10) == []  # nothing indexed yet
+    index.apply(list(tracks.values()), [])
+    for query, limit, keys in SEARCHES:
+        found = [track.path for track in index.search(query, limit)]
+        assert found == [f"{key}.mp3" for key in keys], (query, limit)
+    assert index.search("silver lin", 10) == [tracks["silver"]]  # the song as it was stored
+
+    # The search follows the songs: a removal, a change and an addition are seen at once.
+    index.apply([], ["rain.mp3"])
+    assert [t.path for t in index.search("silv", 10)] == ["silver.mp3"]
+    renamed = tracks["silver"].model_copy(update={"artist": "Zoe Quartz", "title": "Copper Moon"})
+    index.apply([renamed], [])
+    assert index.search("silv", 10) == []
+    assert index.search("aur", 10) == [tracks["golden"]]
+    assert index.search("copper zoe", 10) == [renamed]
+    # A song that moved to another path keeps its row only once.
+    moved = renamed.model_copy(update={"path": "new/silver.mp3"})
+    index.apply([moved], ["silver.mp3"])
+    assert [t.path for t in index.search("copper", 10)] == ["new/silver.mp3"]
+    index.close()
+
+    again = opener.open(file)  # a restart
+    assert [t.path for t in again.search("copper", 10)] == ["new/silver.mp3"]
+    again.close()

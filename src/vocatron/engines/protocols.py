@@ -389,6 +389,17 @@ class LibraryIndex(Protocol):
         """Return the number of songs in the index."""
         ...
 
+    def search(self, query: str, limit: int) -> list[Track]:
+        """Return the songs that match ``query``, best first, at most ``limit``.
+
+        Every word of the query (``vocatron.core.library.search.search_words``) must begin a word
+        of the artist or the title; case does not matter, nor do accents on Latin letters (SQLite's
+        ``unicode61`` tokenizer decides; the fake folds in Python). The order is the relevance
+        SQLite computes (``bm25``), then artist, then title, then path. Any text is a safe query;
+        one without a letter or digit, and a ``limit`` below 1, find nothing.
+        """
+        ...
+
     def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:
         """Remove the songs with the paths in ``remove``, then add or replace ``put``.
 
@@ -407,6 +418,10 @@ class LibraryIndex(Protocol):
 
 class LibraryOpener(Protocol):
     """Opens the index stored in a file, and makes it when the file is not there."""
+
+    def exists(self, path: Path) -> bool:
+        """Say whether an index is stored at ``path`` (``open`` would make one if not)."""
+        ...
 
     def open(self, path: Path) -> LibraryIndex:
         """Open (or make) the index at ``path``; an older schema is migrated.

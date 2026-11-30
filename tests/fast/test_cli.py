@@ -126,3 +126,15 @@ def test_library_scan_runs_the_scan_on_the_real_wiring(
     assert "found 1 song: 1 added, 0 changed, 0 removed" in out
     assert (tmp_path / "karaoke" / "vocatron-library.db").is_file()
     assert run(["library", "--help"]) == 0
+
+
+def test_library_search_scans_a_new_folder_and_finds_a_song_by_word_beginnings(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (tmp_path / "Queen - Radio Ga Ga.mp3").write_bytes(b"not audio")
+    assert run(["library", "search", str(tmp_path), "rad", "QUE"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("found 1 song: 1 added")
+    assert out[-1] == "Queen  Radio Ga Ga  -"
+    assert run(["library", "search", str(tmp_path), "--limit", "5", "zzz"]) == 0
+    assert capsys.readouterr().out == "no songs match\n"

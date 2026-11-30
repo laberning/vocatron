@@ -10,6 +10,7 @@ import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from vocatron.core.library.search import match_expression
 from vocatron.core.library.track import Stamp, Track
 from vocatron.engines.protocols import LibraryError
 
@@ -18,6 +19,7 @@ BUSY_SECONDS = 30.0  # how long a writer waits for another writer before it give
 type Migration = Callable[[sqlite3.Connection], None]
 
 COLUMNS = "id, path, size, mtime_ns, artist, title, name, duration, tag_error"
+_NAMES = COLUMNS.split(", ")
 
 
 def _create_tracks(db: sqlite3.Connection) -> None:
@@ -39,7 +41,26 @@ def _create_tracks(db: sqlite3.Connection) -> None:
     )
 
 
-MIGRATIONS: tuple[Migration, ...] = (_create_tracks,)
+def _create_search(db: sqlite3.Connection) -> None:
+    """Version 2: the full-text index over artist and title, filled from the songs there are.
+
+    Its rowid is the rowid of the song in ``tracks``. Words are folded for case and for accents
+    on Latin letters; prefix indexes for 2 and 3 characters make the first letters of a word fast.
+    """
+    db.execute(
+        """
+        CREATE VIRTUAL TABLE tracks_fts USING fts5(
+            artist, title, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
+        )
+        """
+    )
+    db.execute(
+        "INSERT INTO tracks_fts (rowid, artist, title) "
+        "SELECT rowid, COALESCE(artist, ''), title FROM tracks"
+    )
+
+
+MIGRATIONS: tuple[Migration, ...] = (_create_tracks, _create_search)
 """The steps from an empty file to the newest schema; step ``n`` leads to version ``n + 1``. A
 step is added at the end and never changed afterwards."""
 
@@ -57,6 +78,19 @@ def _row(track: Track) -> tuple[object, ...]:
         track.duration,
         track.tag_error,
     )
+
+
+def _track(row: Sequence[object]) -> Track:
+    """Return the song of a row whose values are in the order of ``COLUMNS``."""
+    return Track.model_validate(dict(zip(_NAMES, row, strict=True)))
+
+
+def _delete(db: sqlite3.Connection, where: str, values: tuple[str, ...]) -> None:
+    """Delete the songs that match ``where`` from the songs and from the search index together."""
+    db.execute(
+        f"DELETE FROM tracks_fts WHERE rowid IN (SELECT rowid FROM tracks WHERE {where})", values
+    )
+    db.execute(f"DELETE FROM tracks WHERE {where}", values)
 
 
 def _roll_back(db: sqlite3.Connection) -> None:
@@ -142,12 +176,26 @@ class SqliteIndex:
             .execute(f"SELECT {COLUMNS} FROM tracks WHERE id = ?", (item_id,))
             .fetchone()
         )
-        return None if row is None else Track(**dict(zip(COLUMNS.split(", "), row, strict=True)))
+        return None if row is None else _track(row)
 
     def count(self) -> int:
         """Return the number of songs in the index."""
         (count,) = self._connection().execute("SELECT COUNT(*) FROM tracks").fetchone()
         return count
+
+    def search(self, query: str, limit: int) -> list[Track]:
+        """Return the songs that match ``query``, best first; see ``LibraryIndex.search``."""
+        expression = match_expression(query)
+        if expression is None or limit < 1:
+            return []
+        columns = ", ".join(f"t.{name}" for name in _NAMES)
+        rows = self._connection().execute(
+            f"SELECT {columns} FROM tracks_fts f JOIN tracks t ON t.rowid = f.rowid "
+            "WHERE tracks_fts MATCH ? "
+            "ORDER BY bm25(tracks_fts), COALESCE(t.artist, ''), t.title, t.path LIMIT ?",
+            (expression, limit),
+        )
+        return [_track(row) for row in rows]
 
     def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:
         """Remove the songs with the paths in ``remove``, then add or replace ``put``.
@@ -160,11 +208,19 @@ class SqliteIndex:
         try:
             db.execute("BEGIN IMMEDIATE")
             try:
-                db.executemany("DELETE FROM tracks WHERE path = ?", [(path,) for path in remove])
-                db.executemany(
-                    f"INSERT OR REPLACE INTO tracks ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [_row(track) for track in put],
-                )
+                for path in remove:
+                    _delete(db, "path = ?", (path,))
+                for track in put:
+                    _delete(db, "id = ? OR path = ?", (track.id, track.path))
+                    db.execute(
+                        f"INSERT INTO tracks ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        _row(track),
+                    )
+                    db.execute(
+                        "INSERT INTO tracks_fts (rowid, artist, title) "
+                        "VALUES (last_insert_rowid(), ?, ?)",
+                        (track.artist or "", track.title),
+                    )
                 db.execute("COMMIT")
             except BaseException:
                 _roll_back(db)
@@ -188,6 +244,10 @@ class SqliteLibrary:
     def __init__(self, migrations: Sequence[Migration] = MIGRATIONS) -> None:
         """Use ``migrations`` as the schema steps (the tests give shorter and longer lists)."""
         self._migrations = migrations
+
+    def exists(self, path: Path) -> bool:
+        """Say whether the index file is there; see ``LibraryOpener.exists``."""
+        return path.is_file()
 
     def open(self, path: Path) -> SqliteIndex:
         """Open (or make) the index at ``path``; see ``LibraryOpener.open``."""

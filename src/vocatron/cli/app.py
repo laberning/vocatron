@@ -18,6 +18,7 @@ from vocatron.cli.commands import (
     Edges,
     run_doctor,
     run_library_scan,
+    run_library_search,
     run_lyrics,
     run_lyrics_approve,
     run_lyrics_show,
@@ -267,6 +268,37 @@ def library_scan(folder: Path, *, output: Output = None, config: ConfigFile = No
         config: Configuration file; default: vocatron.yaml in the current folder.
     """
     return run_library_scan(folder.resolve(), output=output, config_file=config, edges=real_edges())
+
+
+@library_app.command(name="search")
+def library_search(
+    folder: Path,
+    *words: str,
+    limit: int = 50,
+    output: Output = None,
+    config: ConfigFile = None,
+) -> int:
+    """Find songs of a music folder by the beginnings of the words of artist and title.
+
+    Prints artist, title and length of the matching songs, best first. Every word must begin a
+    word of the artist or the title, in any order; case does not matter, nor do accents on
+    Latin letters. A folder without an index is scanned first. Nothing found is no error.
+
+    Args:
+        folder: The music folder.
+        words: What to look for, for example `boh rhap`.
+        limit: The most songs to print.
+        output: Output folder; a relative path is relative to the current folder.
+        config: Configuration file; default: vocatron.yaml in the current folder.
+    """
+    return run_library_search(
+        folder.resolve(),
+        " ".join(words),
+        limit,
+        output=output,
+        config_file=config,
+        edges=real_edges(),
+    )
 
 
 @models_app.default

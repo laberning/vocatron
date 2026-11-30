@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from conformance.library_kit import check_library, check_threads, make_track
+from conformance.library_kit import check_library, check_search, check_threads, make_track
 from fakes.library import InMemoryLibrary
 from vocatron.engines import library_db
 from vocatron.engines.library_db import MIGRATIONS, SqliteLibrary
@@ -22,6 +22,10 @@ def test_the_index_keeps_its_songs_and_changes_them_in_one_step(
     opener: LibraryOpener, tmp_path: Path
 ) -> None:
     check_library(opener, tmp_path / "karaoke" / "vocatron-library.db")
+
+
+def test_the_search_answers_the_shared_cases(opener: LibraryOpener, tmp_path: Path) -> None:
+    check_search(opener, tmp_path / "vocatron-library.db")
 
 
 def test_the_index_can_be_read_from_several_threads_while_it_is_written(
@@ -60,7 +64,9 @@ def test_an_older_schema_is_migrated_and_keeps_its_songs(tmp_path: Path) -> None
 def test_a_newer_schema_is_refused_with_a_clear_message(tmp_path: Path) -> None:
     file = tmp_path / "x.db"
     SqliteLibrary((*MIGRATIONS, _add_column)).open(file).close()
-    with pytest.raises(LibraryError, match=r"schema version 2.*knows up to 1"):
+    with pytest.raises(
+        LibraryError, match=rf"schema version {len(MIGRATIONS) + 1}.*knows up to {len(MIGRATIONS)}"
+    ):
         SqliteLibrary().open(file)
 
 
@@ -102,4 +108,50 @@ def test_an_index_held_by_another_writer_too_long_is_refused_with_a_clear_messag
         other.execute("ROLLBACK")
     index.apply([make_track("a.mp3")], [])  # the writer is gone: it works again
     assert index.count() == 1
+    index.close()
+
+
+def test_a_version_1_file_is_migrated_and_its_songs_are_found(tmp_path: Path) -> None:
+    file = tmp_path / "x.db"
+    with closing(sqlite3.connect(file)) as db:  # a file of schema version 1: only ``tracks``
+        MIGRATIONS[0](db)
+        db.executemany(
+            "INSERT INTO tracks VALUES (?, ?, 1, 1, ?, ?, ?, NULL, NULL)",
+            [
+                ("1", "a.mp3", "Aurora Vale", "Silver Lining", "Aurora Vale - Silver Lining"),
+                ("2", "b.mp3", None, "Wind Chime", "Wind Chime"),
+            ],
+        )
+        db.execute("PRAGMA user_version = 1")
+        db.commit()
+    index = SqliteLibrary().open(file)
+    assert [t.id for t in index.search("silv", 10)] == ["1"]
+    assert [t.id for t in index.search("chime", 10)] == ["2"]
+    index.close()
+    with closing(sqlite3.connect(file)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (len(MIGRATIONS),)
+
+
+def test_the_search_index_has_exactly_the_rows_of_the_songs(tmp_path: Path) -> None:
+    file = tmp_path / "x.db"
+    index = SqliteLibrary().open(file)
+    songs = [make_track(f"{n}.mp3") for n in range(5)]
+    index.apply(songs, [])
+    index.apply(songs[:3], ["3.mp3"])  # three replaced, one removed
+    index.apply([], ["0.mp3"])
+    index.close()
+    with closing(sqlite3.connect(file)) as db:
+        tracks = db.execute("SELECT rowid FROM tracks ORDER BY rowid").fetchall()
+        assert db.execute("SELECT rowid FROM tracks_fts ORDER BY rowid").fetchall() == tracks
+        assert len(tracks) == 3
+
+
+def test_a_shorter_text_with_the_same_match_is_found_before_a_longer_one(tmp_path: Path) -> None:
+    index = SqliteLibrary().open(tmp_path / "x.db")
+    long = make_track("a.mp3").model_copy(
+        update={"artist": "Aaa", "title": "Moon over a very wide sea"}
+    )
+    short = make_track("b.mp3").model_copy(update={"artist": "Zzz", "title": "Moon"})
+    index.apply([long, short], [])
+    assert [t.path for t in index.search("moon", 10)] == ["b.mp3", "a.mp3"]  # not by artist
     index.close()

@@ -3,6 +3,7 @@
 ``app.py`` wires in the real ones; the fast tests wire in fakes. Each returns the exit code.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from vocatron.cli.console import (
     total_text,
 )
 from vocatron.core.errors import StageError, UsageError
+from vocatron.core.library.track import Track
 from vocatron.core.models import (
     DEFAULT_SET,
     MODELS,
@@ -36,14 +38,15 @@ from vocatron.core.models import (
 from vocatron.core.profiles.check import check_profile
 from vocatron.core.profiles.copy import copy_text, default_name, valid_name
 from vocatron.core.profiles.model import BUILTIN_PROFILES, is_name, override_keys
+from vocatron.core.progress import format_length
 from vocatron.core.report import exit_code_of
 from vocatron.core.status import EXIT_FAILED, EXIT_USAGE
-from vocatron.engines.protocols import DownloadError, LibraryError, SystemProbe
+from vocatron.engines.protocols import DownloadError, LibraryError, Progress, SystemProbe
 from vocatron.stages.alignment import load_alignment
 from vocatron.stages.batch import Hooks, Options, StopFlag, run_batch
 from vocatron.stages.config import Config
 from vocatron.stages.doctor import run_checks
-from vocatron.stages.library import BATCH, ScanReport, scan
+from vocatron.stages.library import BATCH, ScanReport, scan, search
 from vocatron.stages.lyrics import LYRICS_STAGE, approve, load_lyrics
 from vocatron.stages.models import ModelFolder, fetch
 from vocatron.stages.profiles import (
@@ -589,6 +592,16 @@ def _scan_lines(report: ScanReport) -> list[str]:
     return lines
 
 
+def _scan_progress(edges: Edges) -> Progress:
+    """Return what prints a line for every batch of files a scan has read."""
+
+    def progress(done: int, total: int) -> None:
+        if done % BATCH == 0 and done < total:
+            print_line(edges.console, f"read {done} of {total} files")
+
+    return progress
+
+
 def run_library_scan(
     folder: Path, *, output: str | None, config_file: Path | None, edges: Edges
 ) -> int:
@@ -601,15 +614,53 @@ def run_library_scan(
     config = _load_or_fail(output, config_file, edges)
     if isinstance(config, int):
         return config
-
-    def progress(done: int, total: int) -> None:
-        if done % BATCH == 0 and done < total:
-            print_line(edges.console, f"read {done} of {total} files")
-
     try:
-        report = scan(folder, config, edges.engines, progress)
+        report = scan(folder, config, edges.engines, _scan_progress(edges))
     except (UsageError, LibraryError) as error:
         return _fail(edges.error_console, [str(error)])
     for line in _scan_lines(report):
+        print_line(edges.console, line)
+    return 0
+
+
+def _song_lines(songs: Sequence[Track]) -> list[str]:
+    """Return one aligned line per song: artist, title and length (``-`` when not known)."""
+    artists = [song.artist or "-" for song in songs]
+    width = max(map(len, artists), default=0)
+    return [
+        f"{artist:<{width}}  {song.title}  {format_length(song.duration)}"
+        for artist, song in zip(artists, songs, strict=True)
+    ]
+
+
+def run_library_search(
+    folder: Path,
+    query: str,
+    limit: int,
+    *,
+    output: str | None,
+    config_file: Path | None,
+    edges: Edges,
+) -> int:
+    """Print the songs of a music folder that match ``query``, best first.
+
+    A folder without an index is scanned first (with the lines of ``library scan``).
+
+    Returns:
+        The exit code: 0 when the search ran (also when nothing matches), 2 on a usage or
+        configuration error or an index that cannot be used.
+    """
+    config = _load_or_fail(output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        result = search(folder, config, edges.engines, query, limit, _scan_progress(edges))
+    except (UsageError, LibraryError) as error:
+        return _fail(edges.error_console, [str(error)])
+    if result.scanned is not None:
+        for line in _scan_lines(result.scanned):
+            print_line(edges.console, line)
+    lines = _song_lines(result.songs)
+    for line in lines or ["no songs match"]:
         print_line(edges.console, line)
     return 0

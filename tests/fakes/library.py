@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from pathlib import Path
 
+from vocatron.core.library.search import matches, search_words
 from vocatron.core.library.track import Stamp, Track
 from vocatron.engines.protocols import LibraryIndex
 
@@ -27,6 +28,12 @@ class InMemoryIndex:
     def count(self) -> int:
         return len(self.tracks)
 
+    def search(self, query: str, limit: int) -> list[Track]:
+        words = search_words(query)
+        found = [t for t in self.tracks.values() if matches(words, t.artist, t.title)]
+        found.sort(key=lambda t: (t.artist or "", t.title, t.path))  # no relevance: ties only
+        return found[: max(limit, 0)]
+
     def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:
         gone = set(remove)
         for item_id in [i for i, track in self.tracks.items() if track.path in gone]:
@@ -44,6 +51,9 @@ class InMemoryLibrary:
     def __init__(self) -> None:
         self.files: dict[Path, dict[str, Track]] = {}
         self.indexes: list[InMemoryIndex] = []  # every handle that was opened, in order
+
+    def exists(self, path: Path) -> bool:
+        return path in self.files
 
     def open(self, path: Path) -> LibraryIndex:
         index = InMemoryIndex(self.files.setdefault(path, {}))

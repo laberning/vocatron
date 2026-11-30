@@ -29,7 +29,8 @@ flowchart LR
 | The walk | `FileStore.walk_audio` | Audio files below a folder with size and modification time; hidden entries and the folders to skip are left out. |
 | The index | `LibraryIndex`, `LibraryOpener` in `vocatron.engines.protocols` | Stamps, names, one song by id, a count, and `apply` (removals and additions in one transaction). |
 | The SQLite adapter | `vocatron.engines.library_db` | WAL mode, a connection per thread, the schema version in `user_version`. |
-| The scan | `vocatron.stages.library` | `scan(folder, config, engines, on_progress)` returns a `ScanReport`. |
+| The search words | `vocatron.core.library.search` | `search_words` (letters and digits with their marks, as written), `match_expression` (the FTS5 expression, or `None`) and `matches` (the same rule in plain Python with `fold`, for the fake). |
+| The scan | `vocatron.stages.library` | `scan(folder, config, engines, on_progress)` returns a `ScanReport`; `search(...)` scans first when there is no index, then asks it. |
 | The tag rule | `vocatron.stages.songs.read_file` | Reading the tags and working out artist and title; `discover` and the scan both call it. |
 
 ## How a scan runs
@@ -45,7 +46,10 @@ flowchart LR
 
 ## The database
 
-- One table, `tracks`, with the id as primary key and the path unique.
+- Two tables. `tracks` has the id as primary key and the path unique. `tracks_fts` is an FTS5
+  table over artist and title (`unicode61 remove_diacritics 2`, prefix indexes for 2 and 3
+  characters) whose rowid is the rowid of the song in `tracks`; a missing artist is stored as
+  empty text.
 - The schema version is `PRAGMA user_version`; it is the number of steps of `MIGRATIONS` that were
   applied. A new schema is a new step at the end of the list, never a change to an earlier step.
   A file with a higher version than the list is refused with a `LibraryError`; so is a file that
@@ -54,10 +58,59 @@ flowchart LR
 - WAL mode lets readers go on while a scan writes. Every thread has its own connection; a writer
   waits up to 30 seconds for another writer.
 
+## The search
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+    Q[query text] --> W[search_words<br/>letters, digits, marks]
+    W --> E["match_expression<br/>quoted words with a star, AND"]
+    E --> F[(tracks_fts MATCH)]
+    F --> O[order by bm25,<br/>artist, title, path]
+    O --> L[cut at the limit]
+```
+
+- `search_words` splits the text into words: runs of letters and digits (Unicode `L*`, `N*`, `Co`,
+  the characters `unicode61` keeps) with the marks that follow them; everything else only
+  separates words. `match_expression` quotes each word, adds the prefix star and joins them with
+  `AND`, so no input can be an FTS5 operator or a syntax error; no word gives `None` and the
+  search returns nothing (`limit` below 1 too, since SQLite reads a negative `LIMIT` as no limit).
+- The words are not folded in Python: FTS5 runs the quoted word through the same tokenizer as the
+  tags, so case and accents are folded the same way on both sides, and a word of the common scripts
+  finds the tag it was copied from. Folding in Python would break this where SQLite folds less (a
+  Cyrillic `й` would become `и` in the query but stay `й` in the index). A word that SQLite cuts
+  into several tokens (Devanagari vowel signs are separators to it) becomes a phrase of
+  consecutive tokens, which the tag has in the same order.
+- `LibraryIndex.search(query, limit)` returns the songs ordered by `bm25(tracks_fts)` (lower is
+  better; shorter text around the match wins), then artist (none first), title and path.
+- `apply` keeps `tracks_fts` in step in the same transaction: every song it removes or replaces
+  (by id or by path) is deleted from both tables, every song it adds is inserted into both. The
+  migration to version 2 fills the table from the songs of a version 1 file.
+- Limits: only word beginnings match. `unicode61` with `remove_diacritics 2` strips accents from
+  Latin letters only; in other scripts case does not matter, but accents must be typed as in the
+  tag (`ελλαδα` does not find "Ελλάδα"). Its character table is older than Python's: characters
+  Unicode added later count as letters to SQLite, so a tag with one between two words is one word
+  to SQLite and two to Python, and a word of one of the few letters SQLite does not know finds
+  nothing. A query never fails. The fake folds every script in Python (`fold`, NFD without marks,
+  lower case); it agrees with SQLite on ASCII and Latin-1, which the property test checks, and
+  the shared cases add Cyrillic and Devanagari. The fake has no relevance: it orders by artist,
+  title and path, so the shared cases only compare orders between songs of the same relevance.
+
 ## Tests
 
 The fake (`tests/fakes/library.py`) and the SQLite adapter pass the same conformance kit
 (`tests/conformance/library_kit.py`, run by `tests/fast/engines/test_library_index.py`), which also
-has a test with several reading threads. The scan is tested on fakes
+has a test with several reading threads and the shared search cases (`check_search`: prefix, two
+words, accents, case, signs, nothing found, limit, and a search that follows added, changed,
+moved and removed songs). The SQLite tests add the migration of a version 1 file, the rows of both
+tables and the relevance order. `tests/fast/core/library/test_search.py` has the property tests of the
+words and expression: every expression is accepted by a real FTS5 table, the fake's rule gives
+the same answer as SQLite on Latin-1, and the words of a tag in Latin, Greek, Cyrillic, Arabic,
+Devanagari, Thai, kana, CJK or Hangul find it in SQLite. `tests/slow/test_library_search_speed.py`
+searches 100,000 invented songs (about 20 ms; the limit of 100 ms holds for the best of three
+tries of each query). The scan is tested on fakes
 (`tests/fast/stages/test_library.py`), the command on fakes and on the real disk
 (`tests/fast/cli/test_library_commands.py`).

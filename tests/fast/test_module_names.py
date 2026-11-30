@@ -127,6 +127,7 @@ WORDS = frozenset(
         "schemas",
         "screen",
         "scroll",
+        "search",
         "separation",
         "showing",
         "singers",

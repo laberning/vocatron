@@ -129,3 +129,50 @@ def scan(
     return ScanReport(
         len(found), len(plan.new), len(plan.changed), len(plan.gone), tuple(unreadable)
     )
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    """What a search found.
+
+    Attributes:
+        songs: The matching songs, best first.
+        scanned: The report of the scan that ran first because the folder had no index yet, else
+            ``None``.
+    """
+
+    songs: tuple[Track, ...]
+    scanned: ScanReport | None
+
+
+def search(
+    folder: Path,
+    config: Config,
+    engines: Engines,
+    query: str,
+    limit: int,
+    on_progress: Progress | None = None,
+) -> SearchResult:
+    """Find the songs of the music folder ``folder`` that match ``query``.
+
+    The folder is scanned first when it has no index yet; an index that exists is searched as it
+    is (``scan`` brings it up to date).
+
+    Args:
+        folder: The music folder.
+        config: The configuration (for the output folder, where the index lies).
+        engines: The engines (file store, tag reader, library).
+        query: The words to find; see ``vocatron.core.library.search``.
+        limit: The most songs to return.
+        on_progress: Passed to the scan, if one runs.
+
+    Raises:
+        UsageError: If ``folder`` is not a folder.
+        LibraryError: If the index file has a newer schema or is not an index.
+    """
+    if engines.store.kind(folder) != "folder":
+        raise UsageError(f"{folder} is not a folder")
+    file = library_file(folder, config)
+    scanned = None if engines.library.exists(file) else scan(folder, config, engines, on_progress)
+    with closing(engines.library.open(file)) as index:
+        return SearchResult(tuple(index.search(query, limit)), scanned)
