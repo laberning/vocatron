@@ -5,6 +5,7 @@ a connection of its own. The schema version is SQLite's ``user_version``; ``MIGR
 list of steps, and the version of a file is the number of steps that were applied to it.
 """
 
+import json
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from vocatron.core.library.search import match_expression
 from vocatron.core.library.track import Stamp, Track
+from vocatron.core.provider.handover import HandedOver
 from vocatron.engines.protocols import LibraryError
 
 BUSY_SECONDS = 30.0  # how long a writer waits for another writer before it gives up
@@ -60,7 +62,27 @@ def _create_search(db: sqlite3.Connection) -> None:
     )
 
 
-MIGRATIONS: tuple[Migration, ...] = (_create_tracks, _create_search)
+def _create_handed_over(db: sqlite3.Connection) -> None:
+    """Version 3: the songs that were made on request and handed over (ADR-0060).
+
+    Kept apart from ``tracks``: a scan that drops or changes a song does not touch its record, and
+    the request that finds it compares the record with the song as it is.
+    """
+    db.execute(
+        """
+        CREATE TABLE handed_over (
+            id TEXT PRIMARY KEY,
+            file TEXT NOT NULL,
+            size INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            reasons TEXT NOT NULL
+        )
+        """
+    )
+
+
+MIGRATIONS: tuple[Migration, ...] = (_create_tracks, _create_search, _create_handed_over)
 """The steps from an empty file to the newest schema; step ``n`` leads to version ``n + 1``. A
 step is added at the end and never changed afterwards."""
 
@@ -177,6 +199,49 @@ class SqliteIndex:
             .fetchone()
         )
         return None if row is None else _track(row)
+
+    def handed_over(self, item_id: str) -> HandedOver | None:
+        """Return the record of a handed-over song, or ``None``."""
+        row = (
+            self._connection()
+            .execute(
+                "SELECT id, file, size, mtime_ns, status, reasons FROM handed_over WHERE id = ?",
+                (item_id,),
+            )
+            .fetchone()
+        )
+        if row is None:
+            return None
+        return HandedOver(
+            id=row[0],
+            file=row[1],
+            size=row[2],
+            mtime_ns=row[3],
+            status=row[4],
+            reasons=tuple(json.loads(row[5])),
+        )
+
+    def record_handover(self, record: HandedOver) -> None:
+        """Store the record of a handed-over song, replacing an earlier one of the same song.
+
+        Raises:
+            LibraryError: If the file cannot be written.
+        """
+        try:
+            self._connection().execute(
+                "INSERT OR REPLACE INTO handed_over (id, file, size, mtime_ns, status, reasons) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    record.id,
+                    record.file,
+                    record.size,
+                    record.mtime_ns,
+                    record.status,
+                    json.dumps(record.reasons),
+                ),
+            )
+        except sqlite3.OperationalError as error:
+            raise LibraryError(f"cannot write {self._path}: {error}") from error
 
     def count(self) -> int:
         """Return the number of songs in the index."""

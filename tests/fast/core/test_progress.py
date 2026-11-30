@@ -18,6 +18,7 @@ from vocatron.core.progress import (
     expected,
     format_duration,
     format_length,
+    fraction_done,
     is_fresh,
     learn,
     percent,
@@ -192,3 +193,13 @@ def test_short_songs_and_short_totals_still_count() -> None:
 
 def test_a_song_limit_as_long_as_the_own_limit_leaves_the_own_one() -> None:
     assert effective_limit(10.0, 10.0) == (10.0, False)
+
+
+def test_work_with_no_time_planned_is_not_started() -> None:
+    assert fraction_done(0.0, 0.0) == 0.0
+    assert fraction_done(5.0, 0.0) == 0.0
+    assert fraction_done(0.0, 10.0) == 1.0
+    assert fraction_done(10.0, 10.0) == 0.0
+    assert fraction_done(25.0, 100.0) == 0.75
+    assert fraction_done(-3.0, 10.0) == 1.0  # clamped
+    assert fraction_done(30.0, 10.0) == 0.0

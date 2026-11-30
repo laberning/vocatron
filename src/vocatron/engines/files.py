@@ -1,7 +1,9 @@
 """The real file system behind the ``FileStore`` protocol."""
 
+import errno
 import hashlib
 import os
+import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Collection
@@ -10,6 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from vocatron.core.library.track import FoundFile
+from vocatron.core.provider.handover import temporary_name
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
 
 CHUNK = 1 << 20
@@ -215,6 +218,42 @@ class LocalFileStore:
     def delete(self, path: Path) -> None:
         """Delete the file ``path`` if it exists."""
         path.unlink(missing_ok=True)
+
+    def move_into_place(self, source: Path, target: Path) -> None:
+        """Move ``source`` to ``target``, complete or not at all; see ``FileStore``.
+
+        Any error of the rename (another file system above all, but also a mount that cannot
+        rename across its own boundary) takes the way of the copy; an error of the copy ends the
+        move with ``source`` untouched.
+        """
+        if not source.is_file():
+            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(source))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.replace(source, target)
+            return
+        except OSError:
+            pass  # see the docstring: copy instead
+        temporary = target.with_name(temporary_name(target.name))
+        try:
+            with source.open("rb") as origin, temporary.open("wb") as copy:
+                shutil.copyfileobj(origin, copy, CHUNK)
+                copy.flush()
+                os.fsync(copy.fileno())
+            temporary.chmod(NEW_FILE_MODE)
+            os.replace(temporary, target)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+        source.unlink()
+
+    def delete_folder(self, path: Path) -> None:
+        """Delete the folder ``path`` with its content if it exists."""
+        shutil.rmtree(path, ignore_errors=not path.is_dir())
+
+    def resolve(self, path: Path) -> Path:
+        """Return ``path`` absolute, with symbolic links followed; see ``FileStore``."""
+        return path.resolve()
 
     def writable(self, folder: Path) -> bool:
         """Tell whether ``folder``, or its nearest existing parent, is a writable folder."""

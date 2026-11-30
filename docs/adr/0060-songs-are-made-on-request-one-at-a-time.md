@@ -40,7 +40,8 @@ Option 1.
   being made joins that work.
 - **The hand-over folder** (`provider.handover`) is a folder of its own, a media folder of the
   party server, and holds nothing but finished tracks. `vocatron serve` refuses to start without
-  the setting, or when the folder lies inside the music folder or the output folder.
+  the setting, or when the folder lies inside the music folder or the output folder, or contains
+  one of them; the folders are compared as they really are, with symbolic links followed.
 - **The hand-over.** When a song is made, its MP4 is moved there as `Artist - Title.mp4` (the
   name of the song, ADR-0059): renamed where the two folders are on one file system, else copied
   under a temporary name without a media suffix, renamed, and the original deleted. No

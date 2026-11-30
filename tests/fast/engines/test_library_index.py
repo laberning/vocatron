@@ -6,8 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from conformance.library_kit import check_library, check_search, check_threads, make_track
+from conformance.library_kit import (
+    check_handover_records,
+    check_library,
+    check_search,
+    check_threads,
+    make_track,
+)
 from fakes.library import InMemoryLibrary
+from vocatron.core.provider.handover import HandedOver
 from vocatron.engines import library_db
 from vocatron.engines.library_db import MIGRATIONS, SqliteLibrary
 from vocatron.engines.protocols import LibraryError, LibraryOpener
@@ -22,6 +29,10 @@ def test_the_index_keeps_its_songs_and_changes_them_in_one_step(
     opener: LibraryOpener, tmp_path: Path
 ) -> None:
     check_library(opener, tmp_path / "karaoke" / "vocatron-library.db")
+
+
+def test_handed_over_songs_are_recorded(opener: LibraryOpener, tmp_path: Path) -> None:
+    check_handover_records(opener, tmp_path / "vocatron-library.db")
 
 
 def test_the_search_answers_the_shared_cases(opener: LibraryOpener, tmp_path: Path) -> None:
@@ -101,13 +112,19 @@ def test_an_index_held_by_another_writer_too_long_is_refused_with_a_clear_messag
     monkeypatch.setattr(library_db, "BUSY_SECONDS", 0.05)
     file = tmp_path / "x.db"
     index = SqliteLibrary().open(file)
-    with closing(sqlite3.connect(file, isolation_level=None)) as other:
-        other.execute("BEGIN IMMEDIATE")  # another scan is writing
-        with pytest.raises(LibraryError, match=r"cannot write .*locked"):
-            index.apply([make_track("a.mp3")], [])
-        other.execute("ROLLBACK")
-    index.apply([make_track("a.mp3")], [])  # the writer is gone: it works again
+    record = HandedOver(id="x", file="a.mp4", size=1, mtime_ns=1, status="ok")
+    for write in (
+        lambda: index.apply([make_track("a.mp3")], []),
+        lambda: index.record_handover(record),
+    ):
+        with closing(sqlite3.connect(file, isolation_level=None)) as other:
+            other.execute("BEGIN IMMEDIATE")  # another scan is writing
+            with pytest.raises(LibraryError, match=r"cannot write .*locked"):
+                write()
+            other.execute("ROLLBACK")
+        write()  # the writer is gone: it works again
     assert index.count() == 1
+    assert index.handed_over("x") == record
     index.close()
 
 
@@ -155,3 +172,23 @@ def test_a_shorter_text_with_the_same_match_is_found_before_a_longer_one(tmp_pat
     index.apply([long, short], [])
     assert [t.path for t in index.search("moon", 10)] == ["b.mp3", "a.mp3"]  # not by artist
     index.close()
+
+
+def test_a_version_2_file_is_migrated_and_gets_the_table_of_handed_over_songs(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "x.db"
+    old = SqliteLibrary(MIGRATIONS[:2]).open(file)
+    song = make_track("a.mp3")
+    old.apply([song], [])
+    old.close()
+    with closing(sqlite3.connect(file)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (2,)
+    index = SqliteLibrary().open(file)
+    assert index.get(song.id) == song
+    assert index.handed_over(song.id) is None
+    index.record_handover(HandedOver(id=song.id, file="a.mp4", size=1, mtime_ns=1, status="ok"))
+    index.close()
+    with closing(sqlite3.connect(file)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (len(MIGRATIONS),)
+        assert len(MIGRATIONS) == 3

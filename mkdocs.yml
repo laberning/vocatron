@@ -35,6 +35,7 @@ nav:
       - Language modules: dev/languages.md
       - Alignment and benchmark: dev/alignment.md
       - The library index: dev/library.md
+      - Songs on request: dev/provider.md
       - Layout and video: dev/video.md
       - CD+G writer, decoder and analysis: dev/cdg.md
       - Test harness: dev/harness.md

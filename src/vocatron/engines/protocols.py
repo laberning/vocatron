@@ -17,6 +17,7 @@ from vocatron.core.library.track import FoundFile, Stamp, Track
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.models import ModelFile
 from vocatron.core.presets import AudioSettings, Preset
+from vocatron.core.provider.handover import HandedOver
 from vocatron.core.scene import BackgroundMotion
 from vocatron.core.separation.job import SeparationPlan, SeparationResult
 from vocatron.core.separation.rules import Audio, DeviceRequest
@@ -345,6 +346,41 @@ class FileStore(Protocol):
         """Delete a file; nothing happens when it does not exist."""
         ...
 
+    def move_into_place(self, source: Path, target: Path) -> None:
+        """Move a file to ``target`` so that ``target`` is there complete or not at all.
+
+        A rename where ``source`` and ``target`` are on one file system. Otherwise a copy under a
+        temporary name without a media suffix (``vocatron.core.provider.handover.temporary_name``)
+        next to ``target``, a rename of the copy, and the deletion of ``source``. Missing folders
+        of ``target`` are made; a file at ``target`` is replaced. After an error ``source`` is
+        still there and no temporary file is left.
+
+        Raises:
+            FileNotFoundError: If ``source`` does not exist.
+            OSError: If the file cannot be moved.
+        """
+        ...
+
+    def delete_folder(self, path: Path) -> None:
+        """Delete a folder with everything in it; nothing happens when it does not exist.
+
+        Symbolic links inside the folder are deleted as links and never followed, so nothing
+        outside the folder is deleted.
+
+        Raises:
+            OSError: If the folder cannot be deleted, or is itself a symbolic link (then nothing
+                is deleted).
+        """
+        ...
+
+    def resolve(self, path: Path) -> Path:
+        """Return ``path`` as it really is: absolute, with symbolic links followed.
+
+        The parts that do not exist are kept as written (``..`` and ``.`` removed), so a folder
+        that is not made yet can be compared with others.
+        """
+        ...
+
     def writable(self, folder: Path) -> bool:
         """Tell whether ``folder`` can be created and written (or already can be written)."""
         ...
@@ -397,6 +433,18 @@ class LibraryIndex(Protocol):
         ``unicode61`` tokenizer decides; the fake folds in Python). The order is the relevance
         SQLite computes (``bm25``), then artist, then title, then path. Any text is a safe query;
         one without a letter or digit, and a ``limit`` below 1, find nothing.
+        """
+        ...
+
+    def handed_over(self, item_id: str) -> HandedOver | None:
+        """Return the record of the song with this id if it was handed over, else ``None``."""
+        ...
+
+    def record_handover(self, record: HandedOver) -> None:
+        """Store ``record``, replacing the one of the same song (the id).
+
+        Raises:
+            LibraryError: If the index cannot be written.
         """
         ...
 

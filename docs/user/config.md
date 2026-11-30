@@ -113,6 +113,15 @@ See [Synchronising the lyrics](sync.md).
 | `batch.time_limit_factor` | `10.0` |  | The safety limit of a song: it may take this many song lengths in all stages together, plus `batch.time_limit_base`. A song that takes longer is stopped, ends `failed` with "time limit", and the batch goes on. |
 | `batch.time_limit_base` | `600.0` |  | The seconds added to the safety limit of every song (10 minutes by default). |
 
+### Provider
+
+For the songs Vocatron makes on request for a party server. `vocatron make` does not use them: it keeps its track and its work folder.
+
+| Key | Default | Option | Meaning |
+|---|---|---|---|
+| `provider.handover` | `None` |  | The hand-over folder: a media folder of the party server that holds nothing but finished tracks. A song made on request has its MP4 moved here as `Artist - Title.mp4`, complete or not at all, and its work folder and other outputs are deleted afterwards, so this track is the only copy. A relative path in the file is relative to the folder of the file. It must not be the music folder or the output folder, lie inside one of them or contain one of them, with symbolic links followed; a request is refused otherwise. |
+| `provider.consumer_path` | `None` |  | Where the party server sees the hand-over folder (for example inside a container): the path reported for a track is this folder plus the file name. `None` reports the path as Vocatron sees it. |
+
 ### Look and video
 
 See [Looks](looks.md) and [The karaoke video](video.md).

@@ -15,11 +15,12 @@ from vocatron.core.cdg.file import CdgFile, CdgValues
 from vocatron.core.layout import rules, sample
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.profiles import model as profile
+from vocatron.core.provider import line
 from vocatron.core.separation.file import SeparationFile
 from vocatron.core.song import SongInfo
 from vocatron.core.stage_file import Fingerprint
 from vocatron.core.status import SongStatus
-from vocatron.stages import bench
+from vocatron.stages import bench, request
 from vocatron.stages.alignment import (
     Pinned,
     RailParameters,
@@ -30,6 +31,13 @@ from vocatron.stages.cdg import CdgSettings
 from vocatron.stages.config import Settings
 
 _ = (
+    # The server thread that works through the waiting line and makes the requests is the user of
+    # these; until it exists, the tests are (vulture sees only src and tools).
+    line.enqueue,
+    line.cancel,
+    line.start_next,
+    request.make_requested,
+    request.Handed.reused,
     # Read back by the tests of the MP4 tags (stage 1 and 2), no stage needs it.
     mp4_tags.read_tags,
     # Pydantic reads model_config from every model class.

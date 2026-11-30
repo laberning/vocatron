@@ -2,12 +2,15 @@
 
 import errno
 import hashlib
+import os
 from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Literal
 
 from vocatron.core.library.track import FoundFile
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
+
+MAX_LINKS = 40  # like the kernel: more links in a row is a loop
 
 
 class MemoryLog:
@@ -55,6 +58,9 @@ class InMemoryFileStore:
         self.folders: set[Path] = set()
         self.logs: dict[Path, MemoryLog] = {}
         self.writes: list[Path] = []
+        self.moves: list[tuple[Path, Path]] = []  # (source, target) of every ``move_into_place``
+        self.deleted_folders: list[Path] = []
+        self.links: dict[Path, Path] = {}  # symbolic links to folders: link -> absolute target
         self.unwritable: set[Path] = set()  # ``make_folder`` fails at or below these
         self.full: set[Path] = set()  # ``write_text`` fails at or below these: a full disk
         self.phantom_sizes: dict[Path, int] = {}  # big files that need no bytes
@@ -123,6 +129,34 @@ class InMemoryFileStore:
 
     def delete(self, path: Path) -> None:
         self.files.pop(path, None)
+
+    def move_into_place(self, source: Path, target: Path) -> None:
+        if source not in self.files:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(source))
+        if self.full & {target, *target.parents}:
+            raise OSError(errno.ENOSPC, "No space left on device", str(target))
+        self.moves.append((source, target))
+        self.add(target, self.files.pop(source))
+        if source in self.mtimes:
+            self.mtimes[target] = self.mtimes.pop(source)
+
+    def delete_folder(self, path: Path) -> None:
+        self.deleted_folders.append(path)
+        for file in [f for f in self.files if f.is_relative_to(path)]:
+            del self.files[file]
+        for folder in [f for f in self.folders if f.is_relative_to(path)]:
+            self.folders.discard(folder)
+        for log in [p for p in self.logs if p.is_relative_to(path)]:
+            del self.logs[log]
+
+    def resolve(self, path: Path) -> Path:
+        resolved = Path(os.path.normpath(Path("/") / path))  # a relative path counts from "/"
+        for _ in range(MAX_LINKS):
+            link = next((k for k in self.links if resolved.is_relative_to(k)), None)
+            if link is None:
+                return resolved
+            resolved = Path(os.path.normpath(self.links[link] / resolved.relative_to(link)))
+        raise OSError(errno.ELOOP, "Too many levels of symbolic links", str(path))
 
     def writable(self, folder: Path) -> bool:
         return not self.unwritable & {folder, *folder.parents} and (self.kind(folder) != "file")

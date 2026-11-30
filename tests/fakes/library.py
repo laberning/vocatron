@@ -5,14 +5,16 @@ from pathlib import Path
 
 from vocatron.core.library.search import matches, search_words
 from vocatron.core.library.track import Stamp, Track
+from vocatron.core.provider.handover import HandedOver
 from vocatron.engines.protocols import LibraryIndex
 
 
 class InMemoryIndex:
     """The songs of one index file, by id; shared by every handle opened on the same path."""
 
-    def __init__(self, tracks: dict[str, Track]) -> None:
+    def __init__(self, tracks: dict[str, Track], handed: dict[str, HandedOver]) -> None:
         self.tracks = tracks
+        self.handed = handed
         self.applied: list[tuple[int, int]] = []  # (put, removed) of every ``apply``
         self.closed = False
 
@@ -24,6 +26,12 @@ class InMemoryIndex:
 
     def get(self, item_id: str) -> Track | None:
         return self.tracks.get(item_id)
+
+    def handed_over(self, item_id: str) -> HandedOver | None:
+        return self.handed.get(item_id)
+
+    def record_handover(self, record: HandedOver) -> None:
+        self.handed[record.id] = record
 
     def count(self) -> int:
         return len(self.tracks)
@@ -50,12 +58,13 @@ class InMemoryLibrary:
 
     def __init__(self) -> None:
         self.files: dict[Path, dict[str, Track]] = {}
+        self.handed: dict[Path, dict[str, HandedOver]] = {}
         self.indexes: list[InMemoryIndex] = []  # every handle that was opened, in order
 
     def exists(self, path: Path) -> bool:
         return path in self.files
 
     def open(self, path: Path) -> LibraryIndex:
-        index = InMemoryIndex(self.files.setdefault(path, {}))
+        index = InMemoryIndex(self.files.setdefault(path, {}), self.handed.setdefault(path, {}))
         self.indexes.append(index)
         return index

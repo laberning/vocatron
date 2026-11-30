@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 from vocatron.core.library.track import Stamp, Track, item_id
+from vocatron.core.provider.handover import HandedOver
 from vocatron.engines.protocols import LibraryOpener
 
 
@@ -184,4 +185,37 @@ def check_search(opener: LibraryOpener, file: Path) -> None:
 
     again = opener.open(file)  # a restart
     assert [t.path for t in again.search("copper", 10)] == ["new/silver.mp3"]
+    again.close()
+
+
+def check_handover_records(opener: LibraryOpener, file: Path) -> None:
+    """Run the cases of the handed-over songs on ``opener`` with the index file ``file``."""
+    index = opener.open(file)
+    song = make_track("a.mp3")
+    assert index.handed_over(song.id) is None
+    first = HandedOver(id=song.id, file="Artist - a.mp3.mp4", size=1, mtime_ns=2, status="ok")
+    index.record_handover(first)
+    assert index.handed_over(song.id) == first
+    assert index.handed_over(item_id("b.mp3")) is None
+
+    # A record replaces the one of the same song; reasons keep their order and their text.
+    second = HandedOver(
+        id=song.id,
+        file="Artist - a.mp3.mp4",
+        size=3,
+        mtime_ns=4,
+        status="review",
+        reasons=('alignment: caf\u00e9 "quoted"', "layout: second"),
+    )
+    index.record_handover(second)
+    assert index.handed_over(song.id) == second
+
+    # The record does not depend on the song being in the index, nor on changes to it.
+    index.apply([song], [])
+    index.apply([], [song.path])
+    assert index.handed_over(song.id) == second
+    index.close()
+
+    again = opener.open(file)  # a restart
+    assert again.handed_over(song.id) == second
     again.close()

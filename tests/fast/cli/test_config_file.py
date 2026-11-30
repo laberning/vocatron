@@ -148,6 +148,16 @@ def test_the_profiles_folder_is_anchored_at_the_folder_of_the_file(world: FakeWo
     assert load_config(world.store.__class__(), None, CWD).profiles_folder is None
 
 
+def test_the_handover_folder_is_anchored_at_the_folder_of_the_file(world: FakeWorld) -> None:
+    world.store.add(FILE, b"provider:\n  handover: media\n  consumer_path: media/seen\n")
+    config = load_config(world.store, None, CWD)
+    assert config.provider.handover == "/work/media"
+    assert config.provider.consumer_path == "media/seen"  # a path on another machine: as written
+    world.store.add(FILE, b"provider:\n  handover: /abs/media\n")
+    assert load_config(world.store, None, CWD).provider.handover == "/abs/media"
+    assert load_config(world.store.__class__(), None, CWD).provider.handover is None
+
+
 def test_a_profile_name_stays_a_name_and_a_path_is_anchored(world: FakeWorld) -> None:
     world.store.add(FILE, b"profile: mine\n")
     assert load_config(world.store, None, CWD).profile == "mine"

@@ -135,6 +135,16 @@ def song_left(plan: Plan, finished: Sequence[str], current: str | None, fraction
     return left
 
 
+def fraction_done(left: float, total: float) -> float:
+    """Return how far work is (0 to 1) when ``left`` of ``total`` seconds remain.
+
+    Work with no time planned (everything is skipped) counts as not started: 0.
+    """
+    if total <= 0:
+        return 0.0
+    return min(max(1 - left / total, 0.0), 1.0)
+
+
 def percent(left: float, total: float, finished: int, songs: int) -> int:
     """Return how far a batch is in percent.
 
@@ -142,7 +152,7 @@ def percent(left: float, total: float, finished: int, songs: int) -> int:
     everything has no time to go by).
     """
     if total > 0:
-        return round(100 * min(max(1 - left / total, 0.0), 1.0))
+        return round(100 * fraction_done(left, total))
     return round(100 * finished / songs) if songs else 100
 
 

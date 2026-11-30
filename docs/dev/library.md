@@ -46,10 +46,13 @@ flowchart LR
 
 ## The database
 
-- Two tables. `tracks` has the id as primary key and the path unique. `tracks_fts` is an FTS5
+- Three tables. `tracks` has the id as primary key and the path unique. `tracks_fts` is an FTS5
   table over artist and title (`unicode61 remove_diacritics 2`, prefix indexes for 2 and 3
   characters) whose rowid is the rowid of the song in `tracks`; a missing artist is stored as
-  empty text.
+  empty text. `handed_over` (schema version 3) has one row per song that was made on request and
+  handed over, by the song's id: its track's file name, the size and modification time its audio
+  file had, the status and the reasons (see [Songs on request](provider.md)). A scan does not touch
+  it, so a song that is dropped and comes back is still known.
 - The schema version is `PRAGMA user_version`; it is the number of steps of `MIGRATIONS` that were
   applied. A new schema is a new step at the end of the list, never a change to an earlier step.
   A file with a higher version than the list is refused with a `LibraryError`; so is a file that
