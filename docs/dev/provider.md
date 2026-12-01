@@ -18,10 +18,13 @@ A layer `provider` sits between `cli` and `stages` (`cli` > `provider` > `stages
 | What the server says | `vocatron.core.provider.serving` | `describe` (the answer of `GET /api`), `needs_key` (which paths ask for a key), `icon_url`, `start_problem`. |
 | The lines of a search | `vocatron.core.provider.lines` | `to_result` (a song of the index to a `SearchResult`, or `None` when a field limit breaks), `result_lines` (results cut into NDJSON lines of at most 64 KiB), `MAX_RESULTS` (50). |
 | The search of what is indexed | `vocatron.stages.library` | `search_indexed` searches the index as it is and never scans: an unscanned folder has no results. |
-| The background scan | `vocatron.provider.runtime` | `Runtime` starts a thread with the application (lifespan) that scans at the start and every `provider.rescan_minutes`, logs each scan or failure, and stops with the application; a stop ends a running scan after its current file and waits at most `STOP_SECONDS` (10) for one that hangs, which then ends with the process. The wait is injected, so tests run the loop without time passing. The worker of the songs on request will live in this module too. |
-| The start checks | `vocatron.stages.serve` | `prepare_server` checks the folder, the keys and the address and returns a `ServerSetup`; `UsageError` otherwise. |
-| The application | `vocatron.provider.app` | `create_app(setup)` returns the Starlette application; `KeyMiddleware` asks for the key on every path under `/api` but discovery. Tests build it with fakes and call it without a socket. |
-| Running it | `vocatron.provider.serve` | `run(setup)` runs uvicorn until Ctrl-C or `SIGTERM`. The command imports it only when it runs (`load_server` in `vocatron.cli.app`), because Starlette and uvicorn are the extra `provider`. |
+| The background scan | `vocatron.provider.runtime` | `Runtime` starts a thread with the application (lifespan) that scans at the start and every `provider.rescan_minutes`, logs each scan or failure, and stops with the application; a stop ends a running scan after its current file and waits at most `STOP_SECONDS` (10) for one that hangs, which then ends with the process. The wait is injected, so tests run the loop without time passing. `Worker` is the thread of the songs on request: it calls `Service.work_next` until the service stops; `stop` asks the running song to stop after its stage (the first Ctrl-C) and waits at most `STOP_SECONDS` for it, then leaves the thread to end with the process. |
+| The downloads | `vocatron.provider.service` | `Service` carries out the effects of the rules (see [Carrying out the rules](#carrying-out-the-rules)): `fetch`, `cancel`, `open_stream` (snapshot and feed under one lock), `work_next` (one song of the line), `begin_shutdown` (no lock; also from a signal handler), `stop`, `close`. It decides nothing a test in `core` could decide. |
+| Delivery of events | `vocatron.provider.hub` | `Hub` holds the open status streams by consumer; `publish` works from any thread and never waits for a stream. A `Subscription` has a bounded buffer (`STREAM_BUFFER`, 1000) and is woken through its loop; a reader that falls so far behind that its buffer is full is closed, and the consumer gets its downloads again from the snapshot when it reconnects. `close` ends every stream without taking a lock (it runs in the signal handler of the first Ctrl-C). |
+| The rules around the line | `vocatron.core.provider.facts`, `vocatron.core.provider.events` | `Outlook` (the line, the expected seconds and the numbers of the running song), `work_for` and `facts_of` (the `Facts` of a fetch from the line), `on_line` (progress for a request of the running song, else its waiting time), `sse_event` and `KEEPALIVE`, `KEEPALIVE_SECONDS` (15). |
+| The start checks | `vocatron.stages.serve` | `prepare_server` checks the folder, the hand-over folder (`handover_folder`: set, and not the music or output folder, inside or around one; symbolic links followed), the keys and the address and returns a `ServerSetup`; `UsageError` otherwise. |
+| The application | `vocatron.provider.app` | `create_app(setup)` returns the Starlette application; `KeyMiddleware` asks for the key on every path under `/api` but discovery. The routes of fetch, cancel and status hand the request to the `Service`; `stream_events` writes a status stream from a snapshot and a `Feed`. The lifespan starts the scan and the worker and stops both within `STOP_SECONDS`. Tests build it with fakes and call it without a socket. |
+| Running it | `vocatron.provider.serve` | `run(setup)` runs uvicorn until Ctrl-C or `SIGTERM`; at the signal the streams end and the running song is asked to stop (uvicorn waits for open requests, and a status stream never ends by itself), and open requests are cut off after `GRACE_SECONDS`. The command imports it only when it runs (`load_server` in `vocatron.cli.app`), because Starlette and uvicorn are the extra `provider`. |
 | The settings | `provider.host`, `provider.port`, `provider.keys`, `provider.public_url`, `provider.rescan_minutes` | See [Configuration](../user/config.md#provider). |
 
 Only `vocatron.provider` imports `starlette` and `uvicorn`, `provider` imports engine protocols
@@ -59,6 +62,24 @@ in our own words with the test that holds each rule. Auth version 0 and type `so
 | Field limits (UTF-8 bytes): item id, title and source 1 to 1024, artist at most 1024, id not `.` or `..`, icon address an absolute `http(s)` URL of at most 2048 bytes, `duration` positive, error at most 1024, path absolute without NUL of at most 4096, `meta` at most 4096 bytes as JSON, `eta` from 0 to 86400 and only while pending or downloading, `progress` 0 while pending and 1 when complete. | `tests/fast/core/provider/test_wire.py` (one test per rule, and a property test for `meta`) |
 | A `timestamp` is a non-negative finite number, a `query` is not blank, a body that is not an object fails validation. | `test_wire::test_a_timestamp_is_a_non_negative_finite_number`, `test_a_blank_query_is_refused`, `test_a_body_that_is_not_a_json_object_fails_validation` |
 | The worst status event stays below the 64 KiB line limit. | `test_wire::test_the_worst_event_stays_below_the_line_limit` |
+| `POST /api/song/v0/items/:itemId/fetch` answers `202` with an empty body for a known item of a body with a `timestamp` (non-negative, finite) and an optional `meta` object of at most 4096 bytes; `400` otherwise, as plain text; `404` for an item the index does not know and for one whose audio file is gone. The id is decoded as one path segment. | `test_songs::test_a_fetch_of_a_known_item_answers_202_without_a_body_and_starts_a_download`, `test_a_bad_timestamp_or_meta_is_a_400_as_plain_text_and_starts_nothing`, `test_a_timestamp_of_zero_and_a_meta_of_exactly_4_kib_are_accepted`, `test_an_unknown_item_is_a_404_as_plain_text_even_when_a_download_exists`, `test_the_item_id_is_decoded_from_the_path_as_one_segment`, `test_fetch_and_cancel_take_post_only_and_need_a_key`, `test_service::test_a_file_that_is_gone_is_an_unknown_item_and_makes_no_download`, `test_an_item_that_is_not_in_the_index_is_unknown`, `test_before_any_scan_every_item_is_unknown`, `test_a_song_whose_title_breaks_a_limit_of_the_wire_is_an_unknown_item` |
+| A fetch looks at the audio file as it is now: a changed file has its row renewed and the song is made again; a complete download whose file is in place is sent again, one whose file is gone starts anew. | `test_service::test_a_file_that_changed_since_the_scan_is_made_again_and_its_row_renewed`, `test_a_repeat_fetch_of_a_complete_download_checks_the_file_and_sends_it_again`, `test_a_repeat_fetch_of_a_complete_download_whose_file_is_gone_makes_the_song_again`, `test_the_file_of_a_complete_download_is_checked_as_it_is_not_as_it_was_when_asked_before`, `tests/fast/stages/test_library.py::test_a_file_that_changed_since_the_scan_is_read_again_and_its_row_renewed` |
+| A repeat fetch replaces `timestamp` and `meta` and sends the state again; a fetch after `canceled` or `error` starts a new download. | `test_service::test_a_repeat_fetch_replaces_timestamp_and_meta_and_sends_the_state_again`, `test_a_fetch_after_cancel_or_error_starts_a_new_download` |
+| A fetch is `pending`, then `downloading` with rising progress and an expected time, then `complete` with progress 1 and the path of the track as the consumer sees it; `review` songs complete; a failed song ends as `error` with its message. | `test_service::test_a_fetch_is_pending_then_downloading_then_complete_with_the_track_in_the_handover_folder`, `test_the_path_is_the_one_the_party_server_sees`, `test_progress_rises_with_an_expected_time_that_falls_and_is_sent_at_most_once_a_second`, `test_a_song_that_fails_ends_as_error_with_the_message_of_its_status`, `test_a_song_that_needs_review_completes`, `test_an_unexpected_error_in_the_stages_fails_the_download_and_the_worker_goes_on`, `test_an_error_that_escapes_make_requested_fails_the_download_and_is_logged`, `tests/slow/test_provider_fetch_real.py` (the real engines) |
+| `POST .../cancel` answers `202`; a `pending` or `downloading` download becomes `canceled` and the work stops only when no other consumer waits for the song; a finished download is sent again unchanged; `404` without a download of that consumer (also for an item that is gone or unknown). | `test_songs::test_a_cancel_of_a_download_answers_202_and_makes_it_canceled`, `test_a_cancel_without_a_download_of_the_consumer_is_a_404_even_for_an_unknown_item`, `test_a_download_of_an_item_that_is_gone_can_still_be_canceled`, `test_service::test_a_cancel_of_a_waiting_download_makes_it_canceled_and_the_song_is_not_made`, `test_a_cancel_of_a_finished_download_sends_it_again_unchanged`, `test_a_cancel_without_a_download_is_not_found_and_sends_nothing`, `test_a_cancel_while_the_song_runs_stops_it_after_the_stage_and_the_next_fetch_goes_on`, `test_a_cancel_stops_the_work_only_when_no_other_consumer_waits_for_the_song`, `test_when_every_consumer_cancels_the_song_stops` |
+| `GET .../status` sends its headers (`text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`) before the snapshot is read, then the snapshot, then live events; every accepted fetch and cancel gives an event. | `test_songs::test_the_headers_come_at_once_before_the_snapshot_is_read`, `test_the_snapshot_comes_first_then_the_live_events_in_order`, `test_every_accepted_fetch_and_cancel_makes_an_event_on_the_open_stream`, `test_the_events_after_a_disconnect_are_recovered_from_the_snapshot_of_the_next_stream`, `tests/slow/test_serve_real.py::test_fetch_and_cancel_answer_over_a_socket_and_a_stream_opens_with_its_headers` |
+| No event is lost or doubled between the snapshot and the live events (both are made under the lock that the rules run under); a stream never carries another consumer's downloads; `since` filters the snapshot and the live events. | `test_service::test_no_event_is_lost_or_doubled_between_the_snapshot_and_the_live_events`, `test_service_races::test_a_stream_opened_while_events_flow_from_a_thread_sees_each_one_exactly_once`, `test_the_snapshot_holds_the_downloads_of_the_consumer_from_since_on_and_no_others`, `test_songs::test_a_consumer_never_sees_or_changes_the_downloads_of_another`, `test_a_stream_with_since_shows_only_downloads_from_that_timestamp_on_live_and_in_the_snapshot`, `test_a_since_that_is_not_a_finite_number_is_no_filter`, `test_hub::test_a_stream_with_since_gets_only_the_downloads_from_that_timestamp_on`, `test_an_event_reaches_the_open_streams_of_its_consumer_only` |
+| A comment line (`: keepalive`) at least every 15 seconds while nothing else is sent; the wait is injected (`Feed.next(timeout)` returns `None` after the timeout), so the generator is tested without time. | `test_songs::test_the_generator_sends_the_snapshot_then_each_event_and_a_comment_for_every_silence`, `test_a_comment_line_is_sent_while_nothing_else_is`, `test_events::test_the_keepalive_comes_often_enough_for_proxies_and_the_consumers_silence_rule` |
+| A stream that disconnects, also while it is still opening, leaves the hub; a stream whose buffer is full is closed; a shutdown ends the streams from a signal handler. | `test_songs::test_a_stream_that_disconnects_is_removed_from_the_hub`, `test_a_stream_that_disconnects_before_it_was_opened_is_removed_too`, `test_a_shutdown_ends_the_open_streams`, `test_hub::test_a_stream_that_falls_too_far_behind_is_closed_and_forgotten_instead_of_growing`, `test_the_hub_can_be_closed_from_a_signal_handler_while_it_is_busy`, `test_serve::test_the_first_signal_ends_the_streams_and_goes_on_to_uvicorn`, `tests/slow/test_serve_real.py::test_fetch_and_cancel_answer_over_a_socket_and_a_stream_opens_with_its_headers` (the stop with a stream open) |
+| Events cross from threads to the loop in order, each once, without waiting for the reader. | `test_hub::test_events_come_in_the_order_they_were_published`, `test_an_event_from_another_thread_wakes_a_reader_that_is_waiting`, `test_events_published_by_many_threads_are_all_delivered_once`, `test_publishing_after_the_loop_is_gone_does_not_fail` |
+| Songs are made one at a time in the order of the requests; two consumers that fetch the same song share the work, each seeing only its own `timestamp` and `meta`. | `test_service::test_songs_are_made_one_at_a_time_in_the_order_of_the_requests`, `test_two_consumers_that_fetch_the_same_song_share_the_work_and_see_only_their_own`, `test_a_fetch_that_joins_work_that_runs_starts_in_the_state_of_that_work` |
+| Downloads survive a restart; one that was waiting or running is not repaired at the start and is started again by the next fetch. | `test_service::test_after_a_restart_an_unfinished_download_is_left_alone_until_the_next_fetch`, `test_finished_downloads_survive_a_restart` |
+| A download is read, changed by a rule and written under one lock, by the worker and the endpoints alike; the files are looked at without it, and a fetch whose download changed meanwhile (another fetch, a cancel, the song made, the track deleted) applies the rule to the download as it is then: at most three rounds, one answer, one event. | `test_service::test_every_read_and_write_of_a_download_happens_under_the_one_lock`, `test_fetches_cancels_and_the_worker_in_threads_leave_every_download_consistent`, `test_service_races::test_the_slow_lookups_of_a_fetch_are_made_without_the_lock`, `test_service_races::test_a_fetch_and_cancel_that_come_between_the_lookup_and_the_rule_are_overtaken`, `test_service_races::test_a_fetch_whose_download_changes_at_every_lookup_ends_in_one_answer_and_event` |
+| The worker survives what goes wrong with one song: an index that cannot be read, a result that cannot be recorded for one consumer, progress that cannot be recorded for one consumer. | `test_service_races::test_an_index_that_cannot_be_read_fails_the_song_and_the_worker_goes_on`, `test_service_races::test_a_result_that_cannot_be_recorded_for_one_consumer_still_reaches_the_others`, `test_service_races::test_progress_that_cannot_be_recorded_does_not_fail_the_song`, `test_service_races::test_progress_that_cannot_be_recorded_for_one_consumer_still_reaches_the_others`, `test_a_result_that_cannot_be_recorded_is_logged_and_the_worker_goes_on` |
+| Progress and waiting-time events are thinned (`thin`): at most one a second for a download; the event that was held back is sent once its second is over. | `test_service::test_progress_rises_with_an_expected_time_that_falls_and_is_sent_at_most_once_a_second`, `test_a_progress_event_that_is_held_back_is_sent_when_its_second_is_over`, `test_a_timer_that_fires_after_the_song_ended_sends_nothing`, `test_one_timer_holds_the_latest_state_however_many_events_are_held_back`, `test_downloads::test_the_held_back_event_passes_thinning_once_its_time_has_come` |
+| The `eta` of an event is the estimate of the moment it is sent, from the line and the learnt speeds of this machine; none for a download whose work a restart lost. | `test_service::test_the_snapshot_carries_the_estimate_of_the_moment_and_none_for_work_a_restart_lost`, `test_service_races::test_the_expected_time_comes_from_the_learnt_speeds_of_this_machine`, `tests/fast/cli/test_serve_command.py::test_the_server_estimates_with_the_learnt_speeds_of_make`, `test_facts::test_a_request_of_the_running_song_takes_its_progress_and_time_left`, `test_a_waiting_request_takes_the_time_until_it_is_done`, `test_the_expected_time_of_a_waiting_song_includes_the_songs_before_it`, `test_service_races::test_a_request_that_waits_while_its_song_is_stopped_keeps_the_expected_time_of_the_song`, `test_downloads::test_an_event_carries_the_estimate_of_the_moment_not_the_stored_one` |
+| The start refuses a missing or forbidden hand-over folder. | `tests/fast/stages/test_serve.py::test_a_start_needs_a_handover_folder_and_the_one_the_rules_allow`, `test_a_link_into_the_music_folder_is_forbidden_like_the_folder`, `tests/fast/cli/test_serve_command.py::test_a_start_without_a_handover_folder_is_refused_before_the_server_runs`, `tests/slow/test_serve_real.py::test_a_start_without_a_handover_folder_is_refused` |
+| The shutdown (Ctrl-C, `SIGTERM`) ends the streams, asks the running song to stop after its stage and returns within a bounded time. | `test_service::test_a_shutdown_asks_the_running_song_to_stop_and_ends_the_streams`, `test_a_stop_wakes_a_worker_that_waits_for_a_request_and_cancels_the_timers`, `test_service_races::test_a_shutdown_that_comes_while_the_worker_takes_a_song_stops_that_song`, `test_service_races::test_no_timer_is_started_once_the_service_stops`, `test_runtime::test_a_song_that_does_not_stop_in_time_does_not_hold_up_the_end`, `test_the_application_stops_its_worker_and_its_streams_with_the_lifespan` |
 
 ### The committed schemas
 
@@ -154,6 +175,69 @@ stopped, so every run meets those cases.
 | A consumer's downloads never show in or change by another consumer's requests; two pairs never share a request id. | the property test (the downloads and requests of the others are the same after every fetch and cancel), `test_two_consumers_and_two_items_never_share_a_request_id`, `check_downloads` in the library kit |
 | After a restart a waiting or running download has no work behind it; the next fetch starts it again. | the property test (`restart`), `test_a_download_without_work_behind_it_starts_anew` |
 
+### Carrying out the rules
+
+`vocatron.provider.service.Service` calls the rules of this section and carries out their
+effects. The rule for each thing stays in `core`: `facts_of` (the facts of a fetch from the line),
+`on_line` (whether the line moves a download's progress or its waiting time), `estimated` (the estimate of an event), `held_for` (when a held-back event may go), `thin`, and the
+rules above. The service only keeps the line and the numbers of the running song, and does what
+the effects say, in their order.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+    E[fetch, cancel] --> L{{one lock}}
+    W[worker:<br/>progress, result] --> L
+    L --> RU[rules<br/>core]
+    RU --> ST[(downloads)]
+    RU --> HUB[hub]
+    HUB --> S[status streams]
+```
+
+- **One lock.** A fetch, a cancel, a progress report and a result each read the download, apply a
+  rule, write it back and give the event to the hub while holding the one lock of the service. The
+  snapshot of a stream is read and the stream subscribed under the same lock, so an event is
+  either in the snapshot or live, never both and never neither. No file is looked at under it:
+  the song is made outside it, and what a fetch needs from the files (the audio file as it is now,
+  the handed-over track of a complete download, the plan and expected seconds of a song) is looked
+  up without the lock, after which the rule is applied again to the download as it is then. The
+  store is read and written in the thread that holds the lock; the event loop never takes it (the
+  endpoints and the snapshot run in the thread pool).
+- **Order of the effects.** `Enqueue` and `Withdraw` come before `Emit` in a step, and are carried
+  out in that order. A `CheckTrack` is answered by looking at the handed-over file (the record of
+  the song and the track in the hand-over folder, `still_handed_over`, the same check
+  `make_requested` makes) and calling the rule again. The
+  audio file itself is looked at before the rule (`refresh_track`), so a changed file is read
+  again and a missing one is an unknown item.
+- **Estimates.** Every event that is sent, the snapshot included, carries the estimate of that
+  moment: `waits` of the line for a request that is in it (the running song's time left, plus the
+  expected work of the songs before it and its own), `None` for an unfinished download without
+  work behind it. The stored `eta` is not sent. The expected seconds of a song come from its plan
+  and the learnt speeds of this machine, the file `make` learns into (`.cache/timings.json` in the
+  clone, `ServerSetup.timings`), read again for each song; the server does not learn itself.
+  The service keeps the expected seconds of exactly the songs in the line: a song that is stopped
+  while a new request for it waits keeps them for that request.
+- **Thinning.** Progress and waiting-time events pass `thin`. One that is held back is not
+  written; one timer per download (`later`, injected) sends the latest state when `held_for`
+  seconds are over, through the same rule, and does nothing when the state has not changed or the
+  download has ended. Events of a fetch, a cancel and a result are never held.
+- **The worker.** `work_next` takes the first waiting song, makes it with `make_requested`
+  (the stop flag of the song is asked to stop when `line.cancel` says so, and at shutdown), and
+  gives the result to the downloads of the song's requests; a song that raises, whose row left the
+  index, or whose row cannot be read, ends them as `error`, and the worker goes on. A result that
+  cannot be recorded for one download is logged and does not keep it from the others; progress
+  that cannot be recorded for one download is logged and fails neither the song nor the progress
+  of the others. The progress of the song updates the download of every request for it and the
+  expected time of the ones waiting.
+- **Shutdown.** `begin_shutdown` takes no lock: it sets the flag, asks the running song to stop
+  and closes the hub (the streams end). The worker puts the stop flag of the next song in place
+  before its last look at the flag, so a shutdown that comes just then either stops that song or
+  keeps it from starting. Once the service stops, no progress event is sent and no timer started. A download that was running stays `downloading`, like
+  after a crash: the next fetch makes the song again from its finished stages.
+
 ### The store
 
 `LibraryIndex` has `download(consumer, item)`, `put_download` (replaces the one of the same
@@ -171,7 +255,7 @@ A server asks Vocatron for single songs at any time. Each is made with the stage
 settings of `vocatron make`, handed over as one file, and cleaned up
 ([ADR-0060](../adr/0060-songs-are-made-on-request-one-at-a-time.md)). This page covers the rules
 of the line and the function that makes one song; the thread that works through the line and the
-song endpoints of the server build on them.
+song endpoints of the server ([The downloads](#the-downloads)) build on them.
 
 ```mermaid
 ---

@@ -705,7 +705,9 @@ def run_serve(
     if isinstance(config, int):
         return config
     try:
-        setup = prepare_server(folder, config, edges.engines, environ)
+        setup = prepare_server(
+            folder, config, edges.engines, environ, timings=edges.clone / TIMINGS_FILE
+        )
     except UsageError as error:
         return _fail(edges.error_console, [str(error)])
     print_line(

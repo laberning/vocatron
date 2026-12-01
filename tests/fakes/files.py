@@ -7,7 +7,7 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Literal
 
-from vocatron.core.library.track import FoundFile
+from vocatron.core.library.track import FoundFile, Stamp
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
 
 MAX_LINKS = 40  # like the kernel: more links in a row is a loop
@@ -95,6 +95,12 @@ class InMemoryFileStore:
             assert size is not None
             found.append(FoundFile("/".join(parts), size, self.mtimes.get(path, 0)))
         return sorted(found)
+
+    def stamp(self, path: Path) -> Stamp | None:
+        size = self.size(path)
+        if size is None or path not in self.files:
+            return None
+        return Stamp(size, self.mtimes.get(path, 0))
 
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         return sorted(p for p in self.files if p.parent == folder and p.suffix.lower() in suffixes)

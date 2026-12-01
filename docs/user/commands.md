@@ -247,15 +247,19 @@ vocatron serve ~/Music/party
 | `--output <folder>` | Output folder, as for `make`. |
 | `--config <file>` | Configuration file; default `vocatron.yaml` in the current folder. |
 
+- It needs `provider.handover`, the folder the finished tracks are moved into (see
+  [The song provider](provider.md#the-hand-over-folder)), and refuses to start without it or with a
+  folder that is not allowed: exit code 2.
 - It listens on `provider.host` and `provider.port` and runs until Ctrl-C (or `SIGTERM`), which
-  stops it cleanly with exit code 0.
+  stops it cleanly with exit code 0: the song that is being made stops after its stage, and the
+  next start goes on from there.
 - API keys come from `provider.keys` and the environment variable `VOCATRON_PROVIDER_KEYS`
   (separated by commas). A key with white space stops the start. Without a key the server starts
   only on a loopback address.
 - It needs the extra `provider` (`make setup PROVIDER=1`); without it the command says how to
   install it and exits with 2. Exit code 1: the server could not start, for example because the
-  port is taken. Exit code 2: a folder that is not one, a wrong configuration or a key that is not
-  allowed.
+  port is taken. Exit code 2: a folder that is not one, a wrong configuration, a missing or
+  forbidden hand-over folder, or a key that is not allowed.
 
 ## lyrics
 

@@ -1,4 +1,7 @@
-"""What runs beside the requests of the provider server: the scan of the music folder (ADR-0058).
+"""What runs beside the requests of the provider server: the scan and the songs (ADR-0058).
+
+A ``Worker`` is the thread that makes the requested songs one at a time (ADR-0060); it is started
+and stopped with the application like the ``Runtime``, whose thread scans the music folder.
 
 A ``Runtime`` is started and stopped with the application. Its thread scans when it starts and
 again at an interval, and reports through the log it is given; a scan that fails is logged and
@@ -10,6 +13,7 @@ import threading
 from collections.abc import Callable
 
 from vocatron.engines.protocols import Progress
+from vocatron.provider.service import Service
 from vocatron.stages.library import ScanReport
 
 STOP_SECONDS = 10.0
@@ -104,3 +108,50 @@ class Runtime:
         del done, total
         if self.stopping:
             raise _Stopped
+
+
+class Worker:
+    """A background thread that makes the requested songs of a ``Service``, one at a time."""
+
+    def __init__(
+        self, service: Service, log: Callable[[str], None], stop_seconds: float = STOP_SECONDS
+    ) -> None:
+        """Prepare the thread; ``start`` starts it.
+
+        Args:
+            service: The downloads; the thread calls ``work_next`` until the service stops.
+            log: Receives a line when a song does not stop in time.
+            stop_seconds: The most seconds ``stop`` waits for the thread to end.
+        """
+        self._service = service
+        self._log = log
+        self._stop_seconds = stop_seconds
+        self._thread = threading.Thread(target=self._run, name="vocatron-songs", daemon=True)
+
+    def start(self) -> None:
+        """Start the thread; it waits for the first request."""
+        self._thread.start()
+
+    def stop(self) -> bool:
+        """Stop the service and wait for the thread, at most ``stop_seconds``.
+
+        The running song is asked to stop after its stage, as the first Ctrl-C does. A stage that
+        takes longer than the time is left to end with the process; its song is made again by the
+        next request (the stages that finished are kept).
+
+        Returns:
+            Whether the thread has ended.
+        """
+        self._service.stop()
+        if not self._thread.is_alive():
+            return True
+        self._thread.join(self._stop_seconds)
+        if self._thread.is_alive():
+            self._log("a song did not stop in time: it ends with the server")
+            return False
+        return True
+
+    def _run(self) -> None:
+        """Make songs until the service stops."""
+        while self._service.work_next():
+            pass

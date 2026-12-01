@@ -12,6 +12,7 @@ from vocatron.core.errors import UsageError
 from vocatron.core.provider.auth import keys_from
 from vocatron.core.provider.serving import start_problem
 from vocatron.stages.config import Config
+from vocatron.stages.request import handover_folder
 from vocatron.stages.stage import Engines
 
 
@@ -24,12 +25,15 @@ class ServerSetup:
         config: The configuration (``provider.host``, ``provider.port`` and the rest).
         engines: The engines the songs are found and made with.
         keys: The API keys of the consumers, checked; empty only on a loopback address.
+        timings: The file of the learnt speeds of this machine, as ``make`` uses it; ``None``
+            estimates with the default speeds.
     """
 
     folder: Path
     config: Config
     engines: Engines
     keys: tuple[str, ...] = field(repr=False)  # never shown (ADR-0061)
+    timings: Path | None = None
 
     @property
     def host(self) -> str:
@@ -43,7 +47,11 @@ class ServerSetup:
 
 
 def prepare_server(
-    folder: Path, config: Config, engines: Engines, environ: Mapping[str, str]
+    folder: Path,
+    config: Config,
+    engines: Engines,
+    environ: Mapping[str, str],
+    timings: Path | None = None,
 ) -> ServerSetup:
     """Check the start of a server and return what it is given.
 
@@ -52,16 +60,19 @@ def prepare_server(
         config: The configuration.
         engines: The engines.
         environ: The environment (for ``VOCATRON_PROVIDER_KEYS``).
+        timings: The file of the learnt speeds (``ServerSetup.timings``).
 
     Raises:
-        UsageError: If ``folder`` is not a folder, a key is empty or has white space, or there
-            is no key and the server would listen on an address that is not a loopback address.
-            The message never holds a key.
+        UsageError: If ``folder`` is not a folder, ``provider.handover`` is not set or is a
+            folder ADR-0060 forbids (``handover_folder`` decides), a key is empty or has white
+            space, or there is no key and the server would listen on an address that is not a
+            loopback address. The message never holds a key.
     """
     if engines.store.kind(folder) != "folder":
         raise UsageError(f"{folder} is not a folder")
+    handover_folder(folder, config, engines.store)
     keys = keys_from(config.provider.keys, environ)
     problem = start_problem(config.provider.host, keys)
     if problem is not None:
         raise UsageError(problem)
-    return ServerSetup(folder, config, engines, keys)
+    return ServerSetup(folder, config, engines, keys, timings)

@@ -8,11 +8,14 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
+from fakes.provider import ALPHA, HANDOVER, SONG_ID, Party
 from fakes.songs import FakeWorld
+from vocatron.core.provider.wire import FetchRequest
 from vocatron.core.song import Tags
 from vocatron.engines.protocols import LibraryError, Progress
+from vocatron.provider import app as app_module
 from vocatron.provider.app import create_app
-from vocatron.provider.runtime import Runtime
+from vocatron.provider.runtime import Runtime, Worker
 from vocatron.stages import library
 from vocatron.stages.config import Config
 from vocatron.stages.library import ScanReport
@@ -214,3 +217,76 @@ def test_a_folder_that_cannot_be_scanned_does_not_stop_the_server() -> None:
     with TestClient(create_app(setup, log=log.append)) as client:
         assert client.get("/api").status_code == 200
     assert any("failed" in line for line in log)
+
+
+# ---- the worker of the songs
+
+
+def wait_for(done: Callable[[], bool]) -> None:
+    for _ in range(1000):
+        if done():
+            return
+        time.sleep(0.005)
+    pytest.fail("the worker did not do it in time")
+
+
+def test_the_worker_makes_a_requested_song_and_stops_with_the_service(world: FakeWorld) -> None:
+    party = Party(world)
+    worker = Worker(party.service, party.log.append)
+    worker.start()
+    party.service.fetch(ALPHA, SONG_ID, FetchRequest(timestamp=1))
+    wait_for(lambda: party.hub.states(ALPHA)[-1:] == ["complete"])
+    assert worker.stop()
+    assert party.log == []
+    assert world.store.kind(HANDOVER / "Artist - Title.mp4") == "file"
+
+
+def test_a_worker_that_was_never_started_stops_at_once(world: FakeWorld) -> None:
+    party = Party(world)
+    assert Worker(party.service, party.log.append).stop()
+
+
+def test_a_song_that_does_not_stop_in_time_does_not_hold_up_the_end(world: FakeWorld) -> None:
+    party = Party(world)
+    inside, release = threading.Event(), threading.Event()
+
+    def stuck(_request: object) -> None:
+        inside.set()
+        release.wait(10)  # a stage that takes minutes
+
+    world.separator.during = stuck
+    worker = Worker(party.service, party.log.append, stop_seconds=0.05)
+    worker.start()
+    party.service.fetch(ALPHA, SONG_ID, FetchRequest(timestamp=1))
+    assert inside.wait(5)
+    assert not worker.stop()  # asked to stop, waited 50 ms, left to end with the process
+    assert party.log == ["a song did not stop in time: it ends with the server"]
+    release.set()
+    wait_for(worker.stop)  # the thread ends once the stage is over
+    assert party.hub.states(ALPHA)[-1] == "downloading"  # it stopped after the stage
+    assert world.renderer.requests == []
+
+
+def test_the_application_stops_its_worker_and_its_streams_with_the_lifespan(
+    world: FakeWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    party = Party(world)
+
+    def no_scan(*_args: object) -> ScanReport:
+        return REPORT
+
+    monkeypatch.setattr(app_module, "scan", no_scan)  # the fake store is no place
+    # for a scan beside a song that is being made: it is not made for two threads
+    app = create_app(party.setup, party.log.append)
+    with TestClient(app) as client:  # runs the lifespan: the scan and the worker start
+        key = {"Authorization": "Bearer alpha-key"}
+        assert (
+            client.post(
+                f"/api/song/v0/items/{SONG_ID}/fetch", json={"timestamp": 1}, headers=key
+            ).status_code
+            == 202
+        )
+        service = app.state.service
+        wait_for(lambda: bool(world.renderer.requests))
+    assert app.state.hub.closed  # the end of the lifespan ended the streams
+    assert not service.work_next(wait=False)

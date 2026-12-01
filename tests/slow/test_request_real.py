@@ -7,14 +7,12 @@ folder, the work folder and the other outputs must be gone, and a second request
 The tests report numbers and verdicts only, never a line of the lyrics (AGENTS.md). GPU safety as
 in AGENTS.md: a timeout, and the 75 % cap and half precision inside the workers."""
 
-import shutil
 import time
 from pathlib import Path
 
 import pytest
 
-import demo_songs
-from conftest import corpus_dir
+from realworld import demo_folder
 from vocatron.cli.app import clone_folder, real_engines
 from vocatron.core.library.track import item_id
 from vocatron.stages.config import Config
@@ -28,19 +26,8 @@ pytestmark = [pytest.mark.gpu, pytest.mark.timeout(TIMEOUT)]
 
 
 def test_a_requested_song_is_handed_over_and_leaves_no_work_folder() -> None:
-    song = demo_songs.load_songs(demo_songs.SONG_LIST.read_text("utf-8"))[0]
-    audio = corpus_dir().resolve() / "demo" / song.file
-    if not audio.is_file():
-        pytest.skip(f"the demo song is not downloaded: run 'make demo-songs' ({audio})")
-    if demo_songs.sha256_of(audio) != song.sha256:
-        pytest.fail("the downloaded demo song has the wrong checksum: run 'make demo-songs'")
-    folder = audio.parent / "request-music"
-    handover = audio.parent / "request-handover"
-    shutil.rmtree(folder, ignore_errors=True)
-    shutil.rmtree(handover, ignore_errors=True)
-    folder.mkdir()
-    shutil.copy(audio, folder / audio.name)
-    shutil.copy(demo_songs.SONG_LIST.parent / f"{song.stem}.txt", folder / f"{song.stem}.txt")
+    demo = demo_folder("request")
+    folder, handover = demo.folder, demo.handover
     config = Config.model_validate(
         {
             "models": {"folder": str(CLONE / ".cache" / "models")},
@@ -50,7 +37,7 @@ def test_a_requested_song_is_handed_over_and_leaves_no_work_folder() -> None:
     engines = real_engines()
     scan(folder, config, engines)
     index = engines.library.open(library_file(folder, config))
-    track = index.get(item_id(audio.name))
+    track = index.get(item_id(demo.audio))
     index.close()
     assert track is not None
 
@@ -66,7 +53,7 @@ def test_a_requested_song_is_handed_over_and_leaves_no_work_folder() -> None:
     assert sorted(p.name for p in output.iterdir()) == ["vocatron-library.db"] or all(
         p.suffix in {".db", ".db-wal", ".db-shm"} for p in output.iterdir()
     )
-    assert (folder / f"{song.stem}.txt").is_file()  # the lyrics file stays
+    assert (folder / f"{demo.stem}.txt").is_file()  # the lyrics file stays
 
     again = make_requested(track, folder, config, engines)
     assert isinstance(again, Handed) and again.reused

@@ -88,3 +88,22 @@ Deleting the output folder removes the index with everything else.
 Stage files are JSON with a `schema_version` and a `fingerprint`: the SHA-256 of every input and
 of the stage's settings. You may edit a stage file; the stages after it notice the new content
 and run again.
+
+## The hand-over folder
+
+`vocatron serve` makes a song when a party server asks for it, and hands the finished MP4 over in
+one folder, `provider.handover` (see [The song provider](provider.md#the-hand-over-folder)). That
+folder is a media folder of the party server and holds nothing but finished tracks:
+
+```text
+/srv/karaoke/vocatron/        provider.handover
+└── Queen - Radio Ga Ga.mp4   the track, complete or not at all
+```
+
+| What | Rule |
+|---|---|
+| Track | `Artist - Title.mp4`, the name the library index gave the song. It appears complete or not at all: while it is copied to another file system it has a hidden name without a media suffix. |
+| Only the track | The work folder, the stems and the other outputs of the song are deleted once the track is there, so the track is the only copy. The song and its lyrics file in the music folder stay. |
+| Where it may be | Not the music folder or the output folder, not inside one of them and not containing one of them (symbolic links followed). `vocatron serve` refuses to start otherwise. |
+| Already made | A second request for a song whose audio file is unchanged and whose track is still there is answered at once. A track that was deleted or a file that changed makes the song again. |
+| The record | The library index keeps which songs were handed over (`vocatron-library.db`). |

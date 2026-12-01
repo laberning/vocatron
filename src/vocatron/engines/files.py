@@ -9,9 +9,10 @@ import threading
 from collections.abc import Callable, Collection
 from contextlib import suppress
 from pathlib import Path
+from stat import S_ISREG
 from typing import Literal
 
-from vocatron.core.library.track import FoundFile
+from vocatron.core.library.track import FoundFile, Stamp
 from vocatron.core.provider.handover import temporary_name
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
 
@@ -159,6 +160,14 @@ class LocalFileStore:
                         info = entry.stat()  # follows a link to a file, as ``make`` does
                         found.append(FoundFile(relative, info.st_size, info.st_mtime_ns))
         return sorted(found)
+
+    def stamp(self, path: Path) -> Stamp | None:
+        """Return the size and modification time of the file at ``path``, or ``None``."""
+        try:
+            info = path.stat()
+        except OSError:  # missing, a dead link, a folder we may not enter
+            return None
+        return Stamp(info.st_size, info.st_mtime_ns) if S_ISREG(info.st_mode) else None
 
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """List the files directly in ``folder`` that end in one of ``suffixes``, sorted."""

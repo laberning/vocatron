@@ -152,7 +152,10 @@ def test_serve_runs_the_start_checks_on_the_real_wiring_and_hands_the_setup_to_t
 
     monkeypatch.setattr(app_module, "load_server", lambda: server)
     monkeypatch.setenv("VOCATRON_PROVIDER_KEYS", "one,two")
-    assert run(["serve", str(tmp_path)]) == 0
+    handover = tmp_path.with_name(f"{tmp_path.name}-handover")  # beside the music folder, not in it
+    settings = tmp_path.with_name(f"{tmp_path.name}-vocatron.yaml")
+    settings.write_text(f"provider:\n  handover: {handover}\n", encoding="utf-8")
+    assert run(["serve", str(tmp_path), "--config", str(settings)]) == 0
     assert [(s.folder, s.keys) for s in seen] == [(tmp_path.resolve(), ("one", "two"))]
     assert "serving" in capsys.readouterr().out
     assert run(["serve", "--help"]) == 0

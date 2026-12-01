@@ -4,6 +4,8 @@ import math
 from typing import Any
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from vocatron.core.provider.downloads import (
@@ -22,6 +24,8 @@ from vocatron.core.provider.downloads import (
     clamp_eta,
     clamp_progress,
     cut_text,
+    estimated,
+    held_for,
     in_stream,
     on_cancel,
     on_fetch,
@@ -425,3 +429,40 @@ def test_progress_events_pass_once_a_second_and_a_new_status_always() -> None:
 def test_two_consumers_and_two_items_never_share_a_request_id() -> None:
     assert request_id("ab", "c") != request_id("a", "bc")
     assert request_id("a", "b") != request_id("a", "c")
+
+
+# --- the estimate of the moment and the held-back event ------------------------------------------
+
+
+@pytest.mark.parametrize("status", ["pending", "downloading"])
+def test_an_event_carries_the_estimate_of_the_moment_not_the_stored_one(status: str) -> None:
+    stored = download(status, eta=999)
+    assert estimated(stored, 42).eta == 42
+    assert estimated(stored, None).eta is None  # nothing is known: say nothing (after a restart)
+    assert estimated(stored, 10**9).eta == 86400  # cut to what the wire allows
+    assert estimated(stored, 42).progress == stored.progress
+
+
+@pytest.mark.parametrize("status", ["complete", "error", "canceled"])
+def test_a_finished_download_has_no_estimate_to_send(status: str) -> None:
+    assert estimated(download(status), 42) == download(status)
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "expected"),
+    [(0.0, 1.0), (0.25, 0.75), (0.999, 0.001), (1.0, 0.0), (5.0, 0.0), (-3.0, 0.0)],
+)
+def test_a_held_back_event_waits_for_the_rest_of_the_second(
+    elapsed: float, expected: float
+) -> None:
+    assert held_for(Sent("downloading", 10.0), 10.0 + elapsed) == pytest.approx(expected)
+
+
+@given(st.integers(0, 100), st.integers(-80, 80))
+def test_the_held_back_event_passes_thinning_once_its_time_has_come(at: int, step: int) -> None:
+    previous = Sent("downloading", float(at))
+    now = at + step / 16  # sixteenths are exact in binary, so the sums below do not round
+    later = now + held_for(previous, now)
+    assert thin(previous, later, download("downloading"))
+    if 0 <= step / 16 < 1:  # held back: the moment before it is still too early
+        assert not thin(previous, later - 1 / 1024, download("downloading"))

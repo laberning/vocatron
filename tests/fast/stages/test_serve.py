@@ -13,8 +13,11 @@ from vocatron.stages.serve import prepare_server
 MUSIC = Path("/music")
 
 
+HANDOVER = "/media/handover"
+
+
 def config(**provider: object) -> Config:
-    return Config.model_validate({"provider": provider})
+    return Config.model_validate({"provider": {"handover": HANDOVER, **provider}})
 
 
 @pytest.fixture
@@ -78,3 +81,17 @@ def test_no_representation_of_the_setup_or_the_settings_shows_a_key(music: FakeW
     for shown in (repr(setup), str(setup), repr(setup.config), repr(setup.config.provider)):
         assert "file-key" not in shown
         assert "e-key" not in shown
+
+
+def test_a_start_needs_a_handover_folder_and_the_one_the_rules_allow(music: FakeWorld) -> None:
+    with pytest.raises(UsageError, match="provider.handover is not set"):
+        prepare_server(MUSIC, Config(), music.engines, {})
+    for forbidden in ("/music/shared", "/music", "/music/karaoke", "/"):
+        with pytest.raises(UsageError, match="hand-over folder"):
+            prepare_server(MUSIC, config(handover=forbidden), music.engines, {})
+
+
+def test_a_link_into_the_music_folder_is_forbidden_like_the_folder(music: FakeWorld) -> None:
+    music.store.links[Path("/media/link")] = MUSIC  # the folder check resolves links (FileStore)
+    with pytest.raises(UsageError, match="hand-over folder"):
+        prepare_server(MUSIC, config(handover="/media/link"), music.engines, {})

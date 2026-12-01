@@ -371,6 +371,19 @@ def on_result(download: Download, result: Result) -> Step:
     return Step(done, (Emit(done),))
 
 
+def estimated(download: Download, seconds_left: float | None) -> Download:
+    """Return ``download`` with the estimate made now, for an event that is sent now.
+
+    The description measures ``eta`` from when an event is sent, so the one a rule stored earlier
+    is not sent: a snapshot, a re-sent event and a live event carry the estimate of the moment
+    (``None`` when nothing is known, for instance for a download whose work a restart lost). Only
+    a pending or downloading download has one.
+    """
+    if download.status not in ACTIVE:
+        return download
+    return _replace(download, eta=clamp_eta(seconds_left))
+
+
 def to_event(download: Download, icon_url: str) -> DownloadState:
     """Return the status event of ``download``; the source is Vocatron."""
     return DownloadState(
@@ -420,3 +433,13 @@ def thin(previous: Sent | None, now: float, download: Download) -> bool:
     if previous is None or previous.status != download.status:
         return True
     return not 0 <= now - previous.at < EVENT_SECONDS
+
+
+def held_for(previous: Sent, now: float) -> float:
+    """Return the seconds until a progress event held back by ``thin`` may be sent.
+
+    The event of a download whose last event was sent at ``previous.at`` passes ``thin`` after
+    this many seconds from ``now`` (none when it passes already, also for a clock that went back).
+    """
+    elapsed = now - previous.at
+    return 0.0 if elapsed < 0 else max(EVENT_SECONDS - elapsed, 0.0)

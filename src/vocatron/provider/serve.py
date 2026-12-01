@@ -7,10 +7,12 @@ import signal
 from collections.abc import Generator
 from contextlib import contextmanager
 from types import FrameType
+from typing import override
 
 import uvicorn
 
 from vocatron.provider.app import create_app
+from vocatron.provider.service import Service
 from vocatron.stages.serve import ServerSetup
 
 
@@ -30,6 +32,28 @@ def _stop_on_terminate() -> Generator[None]:
         signal.signal(signal.SIGTERM, previous)
 
 
+GRACE_SECONDS = 5
+"""How long uvicorn lets open requests finish after a stop before it ends them."""
+
+
+class _Server(uvicorn.Server):
+    """A uvicorn server that ends the status streams and stops the running song at a signal.
+
+    uvicorn waits for open requests before it stops the application, and a status stream stays
+    open for as long as its client does, so the streams end at the signal (the first Ctrl-C),
+    together with the stop of the song that is running; uvicorn then goes on as usual.
+    """
+
+    def __init__(self, config: uvicorn.Config, service: Service) -> None:
+        super().__init__(config)
+        self._service = service
+
+    @override
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        self._service.begin_shutdown()
+        super().handle_exit(sig, frame)
+
+
 def run(setup: ServerSetup) -> int:
     """Serve until Ctrl-C or ``SIGTERM``, then stop cleanly.
 
@@ -40,14 +64,17 @@ def run(setup: ServerSetup) -> int:
         0 after a stop by a signal, 1 when the server could not start (the address is in use,
         for example; uvicorn has logged why).
     """
-    server = uvicorn.Server(
+    app = create_app(setup)
+    server = _Server(
         uvicorn.Config(
-            create_app(setup),
+            app,
             host=setup.host,
             port=setup.port,
             log_level="info",
             access_log=False,
-        )
+            timeout_graceful_shutdown=GRACE_SECONDS,  # a stream that nobody ends is cut off
+        ),
+        app.state.service,
     )
     try:
         with _stop_on_terminate():

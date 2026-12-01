@@ -130,6 +130,22 @@ def handover_folder(folder: Path, config: Config, store: FileStore) -> Path:
     return handover
 
 
+def still_handed_over(
+    record: HandedOver | None, track: Track, handover: Path, store: FileStore
+) -> bool:
+    """Say whether ``track`` needs no work: ``made_before`` with its track looked up in place.
+
+    Args:
+        record: The hand-over of the song recorded in the library index, or ``None``.
+        track: The row of the library index, as its audio file is now.
+        handover: The hand-over folder.
+        store: Looks whether the track is still there.
+    """
+    return record is not None and made_before(
+        record, track, track_exists=store.kind(handover / record.file) == "file"
+    )
+
+
 def plan_requested(
     track: Track, folder: Path, config: Config, engines: Engines, timings: Timings
 ) -> tuple[SongPlan, Plan]:
@@ -231,9 +247,7 @@ def make_requested(  # noqa: PLR0913  # one request: the song, where it lives, a
     index_file = library_file(folder, config)
     with closing(engines.library.open(index_file)) as index:
         record = index.handed_over(track.id)
-    if record is not None and made_before(
-        record, track, track_exists=store.kind(handover / record.file) == "file"
-    ):
+    if record is not None and still_handed_over(record, track, handover, store):
         file = handover / record.file
         return Handed(
             file,

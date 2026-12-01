@@ -190,3 +190,47 @@ def test_a_search_of_what_is_indexed_never_scans(world: FakeWorld) -> None:
     scan(MUSIC, config, engines)
     found = library.search_indexed(MUSIC, config, engines, "first", 5)
     assert [t.title for t in found] == ["First"]
+
+
+# ---- refresh_track: the song as its file is now
+
+
+def test_a_song_whose_file_is_as_indexed_is_returned_as_it_is(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3", Tags("Queen", "Radio Ga Ga", 240.0))
+    run(world)
+    world.tags.reads.clear()
+    track = library.refresh_track(MUSIC, Config(), world.engines, item_id("a.mp3"))
+    assert track is not None and track.title == "Radio Ga Ga"
+    assert world.tags.reads == []  # nothing is read again, nothing is written
+    assert world.library.files[DB][item_id("a.mp3")] == track
+
+
+def test_a_file_that_changed_since_the_scan_is_read_again_and_its_row_renewed(
+    world: FakeWorld,
+) -> None:
+    path = world.add_song(MUSIC / "a.mp3", Tags("Queen", "Radio Ga Ga", 240.0))
+    run(world)
+    world.tags.tags[path] = Tags("Queen", "Radio Gaga", 241.0)
+    world.store.add(path, b"another recording")
+    world.store.mtimes[path] = 99
+    track = library.refresh_track(MUSIC, Config(), world.engines, item_id("a.mp3"))
+    assert track is not None
+    assert (track.title, track.duration, track.size, track.mtime_ns) == (
+        "Radio Gaga",
+        241.0,
+        len(b"another recording"),
+        99,
+    )
+    assert track.name == "Queen - Radio Ga Ga"  # a changed file keeps its name
+    assert world.library.files[DB][item_id("a.mp3")] == track
+
+
+def test_a_file_that_is_gone_or_an_item_that_is_not_known_gives_none(world: FakeWorld) -> None:
+    path = world.add_song(MUSIC / "a.mp3")
+    config = Config()
+    assert library.refresh_track(MUSIC, config, world.engines, item_id("a.mp3")) is None  # no index
+    run(world)
+    assert library.refresh_track(MUSIC, config, world.engines, "nothing") is None
+    world.store.delete(path)
+    assert library.refresh_track(MUSIC, config, world.engines, item_id("a.mp3")) is None
+    assert item_id("a.mp3") in world.library.files[DB]  # the scan removes the row, not this

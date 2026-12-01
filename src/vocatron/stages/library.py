@@ -131,6 +131,44 @@ def scan(
     )
 
 
+def refresh_track(folder: Path, config: Config, engines: Engines, item: str) -> Track | None:
+    """Return the song ``item`` as its audio file is now, and renew its row when the file changed.
+
+    A request must not work from a row that the file has outgrown: the size and modification time
+    of the file are looked at again, and a file that differs from the row is read again (as a scan
+    does; the song keeps its name) and its row replaced before it is returned.
+
+    Args:
+        folder: The music folder.
+        config: The configuration (for the output folder, where the index lies).
+        engines: The engines (file store, tag reader, library).
+        item: The item id.
+
+    Returns:
+        The song, or ``None`` when the item is not in the index (no index yet) or its file is gone;
+        a row whose file is gone is left for the next scan to remove.
+
+    Raises:
+        LibraryError: If the index file has a newer schema or is not an index.
+    """
+    file = library_file(folder, config)
+    if not engines.library.exists(file):
+        return None
+    with closing(engines.library.open(file)) as index:
+        track = index.get(item)
+        if track is None:
+            return None
+        stamp = engines.store.stamp(folder / track.path)
+        if stamp is None:
+            return None
+        if stamp == track.stamp:
+            return track
+        found = FoundFile(track.path, stamp.size, stamp.mtime_ns)
+        renewed = _track(found, read_file(engines.tags, folder / track.path), track.name)
+        index.apply((renewed,), ())
+        return renewed
+
+
 @dataclass(frozen=True)
 class SearchResult:
     """What a search found.

@@ -311,6 +311,14 @@ class FileStore(Protocol):
         """
         ...
 
+    def stamp(self, path: Path) -> Stamp | None:
+        """Return the size and modification time of the file at ``path`` as they are now.
+
+        A link to a file is followed, as ``walk_audio`` does. ``None`` when there is no file (a
+        folder, a path that does not exist, one that cannot be looked at).
+        """
+        ...
+
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """List the files directly in ``folder`` that end in one of ``suffixes``, sorted by name.
 

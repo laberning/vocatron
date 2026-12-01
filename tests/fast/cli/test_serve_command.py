@@ -6,10 +6,11 @@ from pathlib import Path
 import pytest
 
 from fakes.songs import FakeWorld
-from fakes.streams import Streams
+from fakes.streams import CLONE, Streams
 from vocatron.cli import app as cli_app
 from vocatron.cli.commands import INSTALL_PROVIDER, run_serve
 from vocatron.core.provider.auth import KEYS_VARIABLE
+from vocatron.stages.progress import TIMINGS_FILE
 from vocatron.stages.serve import ServerSetup
 
 MUSIC = Path("/music")
@@ -47,6 +48,7 @@ def serve(
 @pytest.fixture
 def streams(world: FakeWorld) -> Streams:
     world.add_song(MUSIC / "a.mp3")
+    world.store.add(CONFIG, b"provider:\n  handover: /media/handover\n")
     return Streams(world)
 
 
@@ -66,7 +68,9 @@ def test_the_exit_code_of_the_server_is_the_exit_code_of_the_command(streams: St
 
 def test_with_a_key_no_warning_is_printed_and_the_key_is_never_printed(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
-    world.store.add(Path("/work/vocatron.yaml"), b"provider:\n  keys: [file-key]\n")
+    world.store.add(
+        Path("/work/vocatron.yaml"), b"provider:\n  handover: /media/handover\n  keys: [file-key]\n"
+    )
     streams = Streams(world)
     server = RecordingServer()
     assert serve(streams, server, {KEYS_VARIABLE: "env-key"}) == 0
@@ -103,7 +107,9 @@ def test_a_key_with_white_space_ends_with_the_usage_code_and_never_starts(
 
 def test_a_public_address_without_a_key_is_refused(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
-    world.store.add(Path("/work/vocatron.yaml"), b"provider:\n  host: 0.0.0.0\n")
+    world.store.add(
+        Path("/work/vocatron.yaml"), b"provider:\n  handover: /media/handover\n  host: 0.0.0.0\n"
+    )
     streams = Streams(world)
     server = RecordingServer()
     assert serve(streams, server) == 2
@@ -113,7 +119,9 @@ def test_a_public_address_without_a_key_is_refused(world: FakeWorld) -> None:
 
 def test_a_wrong_configuration_ends_with_the_usage_code(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
-    world.store.add(Path("/work/vocatron.yaml"), b"provider:\n  port: 0\n")
+    world.store.add(
+        Path("/work/vocatron.yaml"), b"provider:\n  handover: /media/handover\n  port: 0\n"
+    )
     streams = Streams(world)
     assert serve(streams, RecordingServer()) == 2
     assert "port" in streams.err.getvalue()
@@ -144,7 +152,10 @@ def test_a_wildcard_address_without_a_public_url_is_warned_about_and_the_server_
     world: FakeWorld,
 ) -> None:
     world.add_song(MUSIC / "a.mp3")
-    world.store.add(Path("/work/vocatron.yaml"), b"provider:\n  host: 0.0.0.0\n  keys: [k]\n")
+    world.store.add(
+        Path("/work/vocatron.yaml"),
+        b"provider:\n  handover: /media/handover\n  host: 0.0.0.0\n  keys: [k]\n",
+    )
     streams = Streams(world)
     server = RecordingServer()
     assert serve(streams, server) == 0
@@ -155,7 +166,7 @@ def test_a_wildcard_address_without_a_public_url_is_warned_about_and_the_server_
 
 def test_a_wildcard_address_with_a_public_url_is_not_warned_about(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
-    config = b"provider:\n  host: '::'\n  keys: [k]\n  public_url: http://karaoke.example:8377\n"
+    config = b"provider:\n  handover: /media/handover\n  host: '::'\n  keys: [k]\n  public_url: http://karaoke.example:8377\n"
     world.store.add(Path("/work/vocatron.yaml"), config)
     streams = Streams(world)
     assert serve(streams, RecordingServer()) == 0
@@ -165,3 +176,32 @@ def test_a_wildcard_address_with_a_public_url_is_not_warned_about(world: FakeWor
 def test_a_loopback_address_is_not_warned_about(streams: Streams) -> None:
     assert serve(streams, RecordingServer()) == 0
     assert "warning" not in streams.out.getvalue()
+
+
+def test_a_start_without_a_handover_folder_is_refused_before_the_server_runs(
+    world: FakeWorld,
+) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    streams = Streams(world)
+    server = RecordingServer()
+    assert serve(streams, server) == 2
+    assert "provider.handover is not set" in streams.err.getvalue()
+    assert server.setups == []
+
+
+def test_a_handover_folder_the_rules_forbid_is_refused_before_the_server_runs(
+    world: FakeWorld,
+) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    world.store.add(CONFIG, b"provider:\n  handover: /music/shared\n")
+    streams = Streams(world)
+    server = RecordingServer()
+    assert serve(streams, server) == 2
+    assert "must not be inside the music folder" in streams.err.getvalue()
+    assert server.setups == []
+
+
+def test_the_server_estimates_with_the_learnt_speeds_of_make(streams: Streams) -> None:
+    server = RecordingServer()
+    assert serve(streams, server) == 0
+    assert [s.timings for s in server.setups] == [CLONE / TIMINGS_FILE]

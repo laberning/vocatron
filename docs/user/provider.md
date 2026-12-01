@@ -6,9 +6,9 @@ singer can pick any of them. The command `vocatron serve` runs the small web ser
 the provider API of Karaoke Eternal. The contract is described for developers in
 [The song provider](../dev/provider.md).
 
-> This version answers discovery, the key check and the search: a singer's search on the party
-> server also searches the music folder. Making a song when it is picked comes with the next
-> version.
+A singer searches on the party server, picks a song of the music folder, and a few minutes later
+sings it: Vocatron makes the karaoke track when it is picked, shows the progress and the waiting
+time to the party server, and hands the finished MP4 over in a folder the party server watches.
 
 ## Install the part
 
@@ -21,6 +21,22 @@ make setup PROVIDER=1
 
 Without them `vocatron serve` says so and ends with exit code 2; every other command works as
 before.
+
+## The hand-over folder
+
+Every song is made on request and its MP4 is moved into one folder, `provider.handover`: a media
+folder of the party server, which scans it and puts the track in the singer's queue. Set it before
+you start; `vocatron serve` refuses to start without it, and with a folder that holds the music
+folder or the output folder, lies inside one of them, or is one of them (symbolic links are
+followed), because that folder holds nothing but finished tracks. If the party server sees the
+folder under another path (a container, a network share), set `provider.consumer_path` to that
+path: it is what Vocatron reports. See [Files and folders](folders.md#the-hand-over-folder).
+
+```yaml
+provider:
+  handover: /srv/karaoke/vocatron
+  consumer_path: /media/vocatron   # only when the party server sees it elsewhere
+```
 
 ## Start it
 
@@ -91,12 +107,53 @@ else from the address the server listens on. On `0.0.0.0` or `::` that address i
 browser can open, so `vocatron serve` warns at the start and names the setting; set
 `provider.public_url` to the address the party server and the singers reach it under.
 
+## Picking a song
+
+On the party server a singer picks a result of Vocatron. The party server sends a request to
+fetch it, and from then on the status of the song arrives on the one stream it keeps open:
+
+1. **Waiting.** The song is `pending` while other songs come first. Vocatron makes one song at
+   a time, in the order of the requests, and gives the expected time, which includes the songs
+   before it. Like the console of `vocatron make`, it estimates with the speeds this machine has
+   learnt from earlier runs of `vocatron make`.
+2. **Making.** The song is `downloading` with its progress and the expected time left. A progress
+   message goes out at most once a second.
+3. **Done.** The song is `complete`: its MP4 is in the hand-over folder, and the path that is
+   reported is where the party server sees it. A song that needs a look (`review`, see
+   [Everyday use](everyday.md)) is complete too. A song that cannot be made ends as `error` with
+   the reason, for example a file that is not audio.
+
+A song that was made earlier, with its audio file unchanged and its track still in the hand-over
+folder, is not made again: the answer is `complete` at once. A track that was deleted, or an audio
+file that changed, makes the song again. If two singers (two party servers) pick the same song, it
+is made once and both are told.
+
+A party server that asks again for a song it already has gets the state again; a request for a
+song that is gone from the music folder is answered with "not found".
+
+### Cancel
+
+A singer can withdraw a song. A waiting song leaves the line; one that is being made stops after
+its stage (what is finished is kept, so a new request goes on from there), unless another party
+server waits for the same song. Cancelling a song that is already complete changes nothing.
+
+### Restarts
+
+Everything is kept in the library index, so the downloads survive a restart of Vocatron or of the
+party server. A song that was waiting or being made when Vocatron stopped is not started again by
+itself: the party server asks again after it reconnects, and the song is made then (the stages that
+were finished are not made again). Ctrl-C stops the song that is running after its stage, as it
+does for `vocatron make`; the next start goes on from there.
+
 ## What the server answers
 
 | Request | Answer |
 |---|---|
 | `GET /api` and `GET /api/` | Without a key: the name `Vocatron`, auth version 0, and the type `song` version 0, as JSON. |
 | `GET /api/auth/v0` | `204` for a valid key, else `401`. |
+| `POST /api/song/v0/items/<id>/fetch` | The body is a JSON object with a `timestamp` (a number of at least 0) and, optionally, a `meta` object of at most 4 KiB. `202` with an empty body; `400` for a bad body; `404` for an item the server does not know (also one whose audio file is gone). The state arrives on the status stream. |
+| `POST /api/song/v0/items/<id>/cancel` | `202`; `404` when the key has no download of the item. |
+| `GET /api/song/v0/status?since=<number>` | Server-sent events: first a snapshot of the downloads of the key (those with a timestamp of at least `since`, all without it), then each change; a comment line every 15 seconds while nothing else is sent. A key never sees the downloads of another. |
 | `POST /api/song/v0/search` | The body is a JSON object with a `query`. The answer is `application/x-ndjson`: lines of JSON arrays of results, none over 64 KiB, at most 50 results in all. `400` as plain text for a body without a usable `query`; `401` without a valid key. |
 | Any other path under `/api` | A valid key is needed first (`401` otherwise); then the answer of that path. |
 | `GET /icon.svg` | The Vocatron mark, without a key. |
