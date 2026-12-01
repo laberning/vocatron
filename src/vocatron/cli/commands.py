@@ -668,7 +668,10 @@ def run_library_search(
     return 0
 
 
-INSTALL_PROVIDER = "install the part that serves songs with: make setup PROVIDER=1"
+INSTALL_PROVIDER = (
+    "in a clone of the repository run make setup; an install of the package alone needs its "
+    "extra vocatron[provider]"
+)
 
 Server = Callable[[ServerSetup], int]
 """Runs a server until it is stopped and returns its exit code (``vocatron.provider.serve.run``)."""
@@ -699,7 +702,8 @@ def run_serve(
     """
     if server is None:
         return _fail(
-            edges.error_console, ["vocatron serve needs its libraries: " + INSTALL_PROVIDER]
+            edges.error_console,
+            ["vocatron serve needs its libraries (Starlette and uvicorn): " + INSTALL_PROVIDER],
         )
     config = _load_or_fail(output, config_file, edges)
     if isinstance(config, int):

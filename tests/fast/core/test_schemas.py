@@ -9,6 +9,7 @@ from vocatron.core.schemas import (
     extend_manifest,
     parse_manifest,
     render_manifest,
+    replace_manifest_lines,
     schema_digest,
     schema_filename,
     schema_files,
@@ -90,3 +91,15 @@ def test_extend_adds_new_versions_and_keeps_superseded_ones() -> None:
 def test_extend_refuses_to_change_a_committed_schema() -> None:
     with pytest.raises(ValueError, match=r"x\.v1\.json would change"):
         extend_manifest({"x.v1.json": schema_digest("old\n")}, {"x.v1.json": "changed\n"})
+
+
+def test_replace_sets_the_lines_of_the_given_files_and_touches_no_other() -> None:
+    known = {"a.json": schema_digest("a\n"), "b.json": schema_digest("b\n")}
+    replaced = replace_manifest_lines(known, {"a.json": "changed\n", "c.json": "new\n"})
+    assert replaced == {
+        "a.json": schema_digest("changed\n"),
+        "b.json": schema_digest("b\n"),
+        "c.json": schema_digest("new\n"),
+    }
+    assert known["a.json"] == schema_digest("a\n")  # the input is not changed
+    assert replace_manifest_lines(known, {}) == known

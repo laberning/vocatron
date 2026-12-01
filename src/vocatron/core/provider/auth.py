@@ -20,16 +20,26 @@ ANONYMOUS_KEY = ""
 """The key that the one anonymous consumer of a server without keys stands for."""
 
 
+KEY_FIRST = 0x21
+KEY_LAST = 0x7E
+KEY_RULE = (
+    "a key may hold printable ASCII characters only (0x21 to 0x7E): "
+    "no white space, control character or character outside ASCII"
+)
+"""The rule of a key's characters, as it is said when a key breaks it."""
+
+
 def key_problem(key: str) -> str | None:
     """Say what is wrong with a key, or ``None`` when it can be used.
 
-    A key must not be empty and must not contain white space or control characters: it travels
-    in a header after the scheme name, and a space would end it. The text never holds the key.
+    A key must not be empty and may hold printable ASCII characters only (``!`` to ``~``, 0x21 to
+    0x7E): it travels in a header after the scheme name, where a space would end it and a
+    character outside ASCII has no one reading. The text never holds the key.
     """
     if not key:
         return "a key is empty"
-    if any(char.isspace() or not char.isprintable() for char in key):
-        return "a key contains white space or a control character"
+    if any(not KEY_FIRST <= ord(char) <= KEY_LAST for char in key):
+        return KEY_RULE
     return None
 
 
@@ -54,7 +64,7 @@ def bearer_key(header: str | None) -> str | None:
     """Return the key of an ``Authorization`` header, or ``None`` when it holds none.
 
     The scheme name is matched without regard to case and is followed by one or more spaces and
-    then the key, which has no white space.
+    then the key, which must pass ``key_problem`` (printable ASCII only).
     """
     if header is None:
         return None

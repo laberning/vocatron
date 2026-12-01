@@ -254,12 +254,13 @@ vocatron serve ~/Music/party
   stops it cleanly with exit code 0: the song that is being made stops after its stage, and the
   next start goes on from there.
 - API keys come from `provider.keys` and the environment variable `VOCATRON_PROVIDER_KEYS`
-  (separated by commas). A key with white space stops the start. Without a key the server starts
-  only on a loopback address.
-- It needs the extra `provider` (`make setup PROVIDER=1`); without it the command says how to
-  install it and exits with 2. Exit code 1: the server could not start, for example because the
-  port is taken. Exit code 2: a folder that is not one, a wrong configuration, a missing or
-  forbidden hand-over folder, or a key that is not allowed.
+  (separated by commas). A key with a character outside printable ASCII (white space included)
+  stops the start. Without a key the server starts only on a loopback address.
+- It needs the libraries of the extra `provider`, which `make setup` installs in a clone; without
+  them the command says so and exits with 2. Exit code 1: the server could not start, for example
+  because the port is taken. Exit code 2: a folder that is not one, a wrong configuration, a missing or
+  forbidden hand-over folder, a `provider.consumer_path` that is not absolute, or a key that is
+  not allowed.
 
 ## lyrics
 

@@ -68,7 +68,10 @@ Option 1.
   for it is left.
 - **The path that is reported** is the file in the hand-over folder, or, with
   `provider.consumer_path` set, the same file below that folder (the party server sees the folder
-  elsewhere, for example in a container).
+  elsewhere, for example in a container). It must be an absolute path as the wire model accepts
+  one for `path` (one rule, `is_absolute_path`: from `/`, a drive letter with `\` or `/`, or a
+  UNC share such as `\\server\share`); a value that is not stops the start. The file name is
+  joined in the style of that path: with `\` for a drive or a share, else with `/`.
 - **Layers.** The order of the line, the expected times, the hand-over name and the decision
   whether a song was made before are pure functions in `core/provider/`. Making one requested
   song, handing it over and cleaning up is one function in `stages`; the file store gets one

@@ -74,7 +74,7 @@ def handed(result: Requested) -> Handed:
 
 def test_the_song_is_made_with_the_stages_and_handed_over(world: FakeWorld) -> None:
     result = request(world)
-    assert result == Handed(TRACK_FILE, TRACK_FILE, "ok", (), reused=False)
+    assert result == Handed(TRACK_FILE, str(TRACK_FILE), "ok", (), reused=False)
     assert world.store.kind(TRACK_FILE) == "file"
     assert b"video" in world.store.files[TRACK_FILE]  # what the renderer made
     assert len(world.renderer.requests) == 1
@@ -154,7 +154,7 @@ def test_a_review_song_is_handed_over_with_its_reasons(world: FakeWorld) -> None
     result = make_requested(track, MUSIC, CONFIG, world.engines)
     assert result == Handed(
         HANDOVER / "B - No length.mp4",
-        HANDOVER / "B - No length.mp4",
+        str(HANDOVER / "B - No length.mp4"),
         "review",
         ("probe: duration unknown",),
         reused=False,
@@ -186,7 +186,7 @@ def test_a_song_made_before_is_not_made_again(world: FakeWorld) -> None:
     reads = len(world.tags.reads)
     work = len(world.renderer.requests)
     again = request(world)
-    assert again == Handed(TRACK_FILE, TRACK_FILE, "ok", (), reused=True)
+    assert again == Handed(TRACK_FILE, str(TRACK_FILE), "ok", (), reused=True)
     assert (len(world.renderer.requests), len(world.tags.reads)) == (work, reads)
 
 
@@ -254,7 +254,7 @@ def test_a_stop_asked_during_the_last_stage_hands_nothing_over_until_the_next_re
     assert world.store.kind(WORK / "render.json") == "file"
     world.renderer.during = None
     result = request(world)
-    assert result == Handed(TRACK_FILE, TRACK_FILE, "ok", (), reused=False)
+    assert result == Handed(TRACK_FILE, str(TRACK_FILE), "ok", (), reused=False)
     assert len(world.renderer.requests) == 1  # not rendered again
 
 
@@ -353,12 +353,10 @@ def test_the_reported_path_is_below_the_consumer_path_when_one_is_set(world: Fak
     scan(MUSIC, config, world.engines)
     track = track_of(world, config=config)
     first = make_requested(track, MUSIC, config, world.engines)
-    assert first == Handed(
-        TRACK_FILE, Path("/data/media/Artist - Title.mp4"), "ok", (), reused=False
-    )
+    assert first == Handed(TRACK_FILE, "/data/media/Artist - Title.mp4", "ok", (), reused=False)
     again = make_requested(track, MUSIC, config, world.engines)
     assert isinstance(again, Handed) and again.reused
-    assert again.path == Path("/data/media/Artist - Title.mp4")
+    assert again.path == "/data/media/Artist - Title.mp4"
 
 
 def test_a_request_needs_a_hand_over_folder_outside_the_music_and_output_folders(

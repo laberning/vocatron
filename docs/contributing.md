@@ -13,8 +13,9 @@ make setup
 make help
 ```
 
-The development dependency group includes the extra `provider`, so the libraries of the song
-provider server (Starlette and uvicorn) are always there for its tests, as they are in CI.
+A clone always has the libraries of the song provider server (Starlette and uvicorn): the
+development dependency group includes the extra `provider`, for its tests and for `vocatron
+serve`, as in CI. There is no flag to set.
 
 Everything stays inside the clone: the environment, the tools, the caches and the models. Add
 editor and assistant configuration of your own to `.git/info/exclude` of your clone, not to

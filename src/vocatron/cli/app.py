@@ -326,7 +326,7 @@ def serve(folder: Path, *, output: Output = None, config: ConfigFile = None) -> 
     answers a party server that has this address and an API key (`provider.keys` or the
     environment variable `VOCATRON_PROVIDER_KEYS`) added as a song provider. Without a key it
     listens on a loopback address only. It needs the libraries of the extra `provider`
-    (`make setup PROVIDER=1`).
+    (a clone of the repository has them).
 
     Args:
         folder: The music folder.

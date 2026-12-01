@@ -64,7 +64,7 @@ class Handed:
     """
 
     file: Path
-    path: Path
+    path: str
     status: str
     reasons: tuple[str, ...]
     reused: bool
@@ -251,7 +251,7 @@ def make_requested(  # noqa: PLR0913  # one request: the song, where it lives, a
         file = handover / record.file
         return Handed(
             file,
-            consumer_view(file, handover, _consumer(config)),
+            consumer_view(file, handover, config.provider.consumer_path),
             record.status,
             record.reasons,
             reused=True,
@@ -281,11 +281,6 @@ def make_requested(  # noqa: PLR0913  # one request: the song, where it lives, a
     if isinstance(handed, Handed):
         estimate.announce(done=True)
     return handed
-
-
-def _consumer(config: Config) -> Path | None:
-    """Return ``provider.consumer_path`` as a path, or ``None``."""
-    return None if config.provider.consumer_path is None else Path(config.provider.consumer_path)
 
 
 def _message(status: SongStatus) -> str:
@@ -331,7 +326,7 @@ def _hand_over(  # noqa: PLR0913  # the pieces of one hand-over, all needed
         store.delete_folder(song.work_dir)
     return Handed(
         target,
-        consumer_view(target, handover, _consumer(config)),
+        consumer_view(target, handover, config.provider.consumer_path),
         status.state,
         tuple(status.reasons),
         reused=False,

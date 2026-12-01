@@ -24,11 +24,6 @@ TORCH_EXTRA ?= $(shell if [ "$$(uname -s)" = Linux ] && nvidia-smi -L >/dev/null
 # Make targets that CI must run as a job of the same name (tools/check_ci_targets.py).
 CI_TARGETS := static fast dup docs ci-targets diff-cover licenses tag-check
 
-# The song provider server (vocatron serve, ADR-0058) comes with the extra "provider":
-# make setup PROVIDER=1. The dev dependency group includes it, so a plain clone has it too.
-PROVIDER ?=
-PROVIDER_EXTRA := $(if $(filter 1,$(PROVIDER)),--extra provider)
-
 # Where 'make install' puts the vocatron command (a link into this clone, ADR-0044).
 # Override with: make install BINDIR=/some/folder/on/the/PATH
 BINDIR ?= $(HOME)/.local/bin
@@ -49,7 +44,7 @@ CDGRAPHICS_VERSION := 7.0.0
 # The registry's integrity value of the tarball (sha512, base64); the download is checked against it.
 CDGRAPHICS_INTEGRITY := sha512-bjEV5gX496slsgr8a4O3mhxpDOklgzyhharAA5dV6Adw8obkkA0Xg+MofCE55I4AUIbo0ndNMUVTdRikA3vcpA==
 
-.PHONY: help setup install uninstall env check check-all static fast slow slow-cpu bench bench-accept demo-songs demo-accept summary format dup mutation docs schemas profile-pictures picture-song readme-gif logo social-preview word-voice \
+.PHONY: help setup install uninstall env check check-all static fast slow slow-cpu bench bench-accept demo-songs demo-accept summary format dup mutation docs schemas schemas-provider profile-pictures picture-song readme-gif logo social-preview word-voice \
         ty ci-targets diff-cover licenses history-scan tag-check cdg-js clean
 
 help: ## List the targets
@@ -87,7 +82,7 @@ env: ## Install the pinned uv if needed and sync the locked environment (PyTorch
 	  cp $(TMPDIR)/uv-dl/uv-$$triple/uv .tools/bin/uv; \
 	  rm -rf $(TMPDIR)/uv-dl; \
 	fi
-	$(UV) sync --locked --extra $(TORCH_EXTRA) $(PROVIDER_EXTRA)
+	$(UV) sync --locked --extra $(TORCH_EXTRA)
 
 check: ## Stages 0 and 1 plus duplication: static checks, fast tests, jscpd (every gate, then fails if any failed)
 	@rm -rf reports; mkdir -p reports; rc=0; \
@@ -206,6 +201,9 @@ social-preview: ## Draw the social preview picture of the repository into .githu
 
 schemas: ## Export the JSON schemas of the stage files to schemas/ (after a schema_version bump)
 	$(RUN) python tools/export_schemas.py
+
+schemas-provider: ## Rewrite the provider wire schemas on purpose (a correction of the reading of API version 0, reviewed in the diff)
+	$(RUN) python tools/export_schemas.py --provider
 
 # An optional test tool (ADR-0025): the JavaScript CD+G player cdgraphics, run unchanged by Node in
 # tests/slow/test_cdg_js.py. No npm install: one tarball, checked against the pinned integrity.

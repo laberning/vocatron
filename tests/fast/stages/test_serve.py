@@ -49,12 +49,25 @@ def test_a_folder_that_is_not_one_is_a_usage_error(music: FakeWorld) -> None:
         prepare_server(Path("/nowhere"), config(), music.engines, {})
 
 
-def test_a_key_with_white_space_is_refused_and_not_shown(music: FakeWorld) -> None:
+def test_a_key_with_white_space_or_a_non_ascii_character_is_refused_and_not_shown(
+    music: FakeWorld,
+) -> None:
     with pytest.raises(UsageError, match="white space") as refused:
         prepare_server(MUSIC, config(keys=["top secret"]), music.engines, {})
     assert "secret" not in str(refused.value)
+    with pytest.raises(UsageError, match="0x21 to 0x7E") as odd:
+        prepare_server(MUSIC, config(keys=["sch\u00fcssel"]), music.engines, {})
+    assert "ssel" not in str(odd.value)
     with pytest.raises(UsageError, match="white space"):
         prepare_server(MUSIC, config(), music.engines, {KEYS_VARIABLE: "a,b c"})
+
+
+def test_a_consumer_path_that_is_not_absolute_stops_the_start(music: FakeWorld) -> None:
+    with pytest.raises(UsageError, match=r"provider\.consumer_path must be an absolute path"):
+        prepare_server(MUSIC, config(consumer_path="media/vocatron"), music.engines, {})
+    for fine in ("/media/vocatron", "C:\\Music", "D:/Music"):
+        setup = prepare_server(MUSIC, config(consumer_path=fine), music.engines, {})
+        assert setup.config.provider.consumer_path == fine
 
 
 def test_without_a_key_only_a_loopback_address_is_allowed(music: FakeWorld) -> None:

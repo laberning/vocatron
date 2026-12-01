@@ -10,6 +10,7 @@ from pathlib import Path
 
 from vocatron.core.errors import UsageError
 from vocatron.core.provider.auth import keys_from
+from vocatron.core.provider.handover import consumer_path_problem
 from vocatron.core.provider.serving import start_problem
 from vocatron.stages.config import Config
 from vocatron.stages.request import handover_folder
@@ -64,13 +65,17 @@ def prepare_server(
 
     Raises:
         UsageError: If ``folder`` is not a folder, ``provider.handover`` is not set or is a
-            folder ADR-0060 forbids (``handover_folder`` decides), a key is empty or has white
-            space, or there is no key and the server would listen on an address that is not a
+            folder ADR-0060 forbids (``handover_folder`` decides), ``provider.consumer_path`` is
+            not an absolute path, a key is empty or holds a character outside printable
+            ASCII, or there is no key and the server would listen on an address that is not a
             loopback address. The message never holds a key.
     """
     if engines.store.kind(folder) != "folder":
         raise UsageError(f"{folder} is not a folder")
     handover_folder(folder, config, engines.store)
+    path_problem = consumer_path_problem(config.provider.consumer_path)
+    if path_problem is not None:
+        raise UsageError(path_problem)
     keys = keys_from(config.provider.keys, environ)
     problem = start_problem(config.provider.host, keys)
     if problem is not None:

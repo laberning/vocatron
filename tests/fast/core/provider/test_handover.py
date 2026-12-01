@@ -10,12 +10,14 @@ from vocatron.core.library.track import Track, item_id
 from vocatron.core.names import safe_name
 from vocatron.core.provider.handover import (
     HandedOver,
+    consumer_path_problem,
     consumer_view,
     handover_name,
     handover_problem,
     made_before,
     temporary_name,
 )
+from vocatron.core.provider.wire import is_absolute_path
 
 TRACK = Track(
     id=item_id("a.mp3"),
@@ -45,13 +47,56 @@ def test_the_temporary_name_is_hidden_and_has_no_media_suffix() -> None:
 def test_the_path_is_the_file_in_the_hand_over_folder_unless_a_consumer_path_is_set() -> None:
     handover = Path("/media/karaoke")
     file = handover / "Artist - Title.mp4"
-    assert consumer_view(file, handover, None) == file
-    assert consumer_view(file, handover, Path("/data/media")) == Path(
-        "/data/media/Artist - Title.mp4"
-    )
-    assert consumer_view(handover / "sub" / "x.mp4", handover, Path("/c")) == Path("/c/sub/x.mp4")
+    assert consumer_view(file, handover, None) == "/media/karaoke/Artist - Title.mp4"
+    assert consumer_view(file, handover, "/data/media") == "/data/media/Artist - Title.mp4"
+    assert consumer_view(handover / "sub" / "x.mp4", handover, "/c") == "/c/sub/x.mp4"
     with pytest.raises(ValueError, match="not in the subpath"):
-        consumer_view(Path("/elsewhere/x.mp4"), handover, Path("/c"))
+        consumer_view(Path("/elsewhere/x.mp4"), handover, "/c")
+    with pytest.raises(ValueError, match="not in the subpath"):
+        consumer_view(Path("/elsewhere/x.mp4"), handover, None)
+
+
+@pytest.mark.parametrize(
+    ("consumer_path", "seen"),
+    [
+        ("C:\\Media", "C:\\Media\\sub\\x.mp4"),
+        ("C:\\Media\\", "C:\\Media\\sub\\x.mp4"),
+        ("C:\\Media/", "C:\\Media\\sub\\x.mp4"),
+        ("d:/Media", "d:/Media\\sub\\x.mp4"),
+        ("C:\\", "C:\\sub\\x.mp4"),
+        ("\\\\nas\\media", "\\\\nas\\media\\sub\\x.mp4"),
+        ("\\\\nas\\media\\", "\\\\nas\\media\\sub\\x.mp4"),
+        ("/data/media/", "/data/media/sub/x.mp4"),
+        ("/data/media\\", "/data/media/sub/x.mp4"),
+        ("/", "/sub/x.mp4"),
+        ("//nas/media", "//nas/media/sub/x.mp4"),
+        ("/srv/XBOX", "/srv/XBOX/sub/x.mp4"),  # only separators are taken from the end
+    ],
+)
+def test_the_consumer_path_is_joined_in_its_own_style(consumer_path: str, seen: str) -> None:
+    handover = Path("/media/karaoke")
+    assert consumer_view(handover / "sub" / "x.mp4", handover, consumer_path) == seen
+
+
+NAME = st.text(
+    st.characters(exclude_characters="/\\\0", exclude_categories=["Cs"]), min_size=1
+).filter(lambda name: name != ".")  # pathlib drops a "." part
+
+
+@given(
+    st.sampled_from(["/srv/m", "C:\\M", "z:/M", "\\\\nas\\share", "/"]),
+    st.sampled_from(["", "/", "\\", "//"]),
+    st.lists(NAME, min_size=1, max_size=3),
+)
+def test_a_consumer_view_is_the_consumer_path_one_separator_and_the_parts(
+    root: str, end: str, parts: list[str]
+) -> None:
+    handover = Path("/h")
+    seen = consumer_view(handover.joinpath(*parts), handover, root + end)
+    separator = "/" if root.startswith("/") else "\\"
+    assert seen == root.rstrip("/") + separator + separator.join(parts)
+    assert is_absolute_path(seen)
+    assert separator * 2 not in seen.removeprefix("\\\\").removeprefix("//")
 
 
 @pytest.mark.parametrize(
@@ -149,3 +194,61 @@ def test_a_changed_audio_file_makes_the_song_again(changes: dict[str, int | str]
 def test_no_record_or_a_missing_track_makes_the_song_again() -> None:
     assert not made_before(None, TRACK, track_exists=True)
     assert not made_before(RECORD, TRACK, track_exists=False)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/media/vocatron",
+        "/",
+        "C:\\Music\\karaoke",
+        "D:/Music",
+        "z:\\a",
+        "\\\\nas\\media",
+        "\\\\nas\\media\\karaoke",
+        "\\\\nas/media/karaoke",
+        "\\\\192.168.1.5\\share",
+    ],
+)
+def test_a_consumer_path_must_be_absolute_as_the_wire_path_is(path: str) -> None:
+    assert consumer_path_problem(path) is None
+    assert is_absolute_path(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "media/vocatron",
+        "./a",
+        "../a",
+        "~/a",
+        "C:",
+        "C:Music",
+        "1:\\a",
+        "a",
+        " /a",
+        "\\a",
+        "\\",
+        "\\\\",
+        "\\\\nas",
+        "\\\\nas\\",
+        "\\\\\\media",
+        "\\\\nas\\\\media",
+    ],
+)
+def test_a_relative_consumer_path_is_refused_and_named(path: str) -> None:
+    problem = consumer_path_problem(path)
+    assert problem is not None
+    assert problem == (
+        "provider.consumer_path must be an absolute path as the party server sees it "
+        "(from /, with a drive letter such as C:\\ or a share such as \\\\server\\share)"
+    )
+
+
+def test_no_consumer_path_is_fine() -> None:
+    assert consumer_path_problem(None) is None
+
+
+@given(st.text(max_size=30))
+def test_a_consumer_path_is_fine_exactly_when_the_wire_path_rule_says_so(path: str) -> None:
+    assert (consumer_path_problem(path) is None) == is_absolute_path(path)

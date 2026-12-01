@@ -84,7 +84,8 @@ def test_with_a_key_no_warning_is_printed_and_the_key_is_never_printed(world: Fa
 def test_without_the_extra_the_command_says_how_to_install_it(streams: Streams) -> None:
     assert serve(streams, None) == 2
     assert INSTALL_PROVIDER in streams.err.getvalue()
-    assert "PROVIDER=1" in streams.err.getvalue()
+    assert "vocatron[provider]" in streams.err.getvalue()
+    assert "PROVIDER=1" not in streams.err.getvalue()
     assert streams.out.getvalue() == ""
 
 
@@ -102,6 +103,28 @@ def test_a_key_with_white_space_ends_with_the_usage_code_and_never_starts(
     assert serve(streams, server, {KEYS_VARIABLE: "a b"}) == 2
     assert "white space" in streams.err.getvalue()
     assert "a b" not in streams.err.getvalue()
+    assert server.setups == []
+
+
+def test_a_relative_consumer_path_ends_with_the_usage_code_and_never_starts(
+    world: FakeWorld,
+) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    world.store.add(
+        CONFIG, b"provider:\n  handover: /media/handover\n  consumer_path: media/vocatron\n"
+    )
+    streams = Streams(world)
+    server = RecordingServer()
+    assert serve(streams, server) == 2
+    assert "provider.consumer_path must be an absolute path" in streams.err.getvalue()
+    assert server.setups == []
+
+
+def test_a_key_with_a_non_ascii_character_names_the_rule_and_not_the_key(streams: Streams) -> None:
+    server = RecordingServer()
+    assert serve(streams, server, {KEYS_VARIABLE: "sch\u00fcssel"}) == 2
+    assert "0x21 to 0x7E" in streams.err.getvalue()
+    assert "ssel" not in streams.err.getvalue()
     assert server.setups == []
 
 

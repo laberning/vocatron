@@ -101,3 +101,16 @@ def extend_manifest(digests: Mapping[str, str], files: Mapping[str, str]) -> dic
             message = f"{name} would change: bump the model's schema_version instead"
             raise ValueError(message)
     return extended
+
+
+def replace_manifest_lines(digests: Mapping[str, str], files: Mapping[str, str]) -> dict[str, str]:
+    """Return the manifest with the lines of ``files`` (name to text) set to their new digests.
+
+    The deliberate counterpart of :func:`extend_manifest`: it overwrites the line of a file that
+    is already pinned, and touches no other line. Only the wire schemas of the song provider are
+    corrected this way (ADR-0061); a stage file's schema never is (ADR-0006).
+    """
+    replaced = dict(digests)
+    for name, text in files.items():
+        replaced[name] = schema_digest(text)
+    return replaced

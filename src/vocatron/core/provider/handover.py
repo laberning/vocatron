@@ -11,6 +11,7 @@ from pathlib import Path, PurePath
 from pydantic import BaseModel, ConfigDict
 
 from vocatron.core.library.track import Track
+from vocatron.core.provider.wire import is_absolute_path, is_windows_path
 
 TRACK_SUFFIX = ".mp4"
 TEMPORARY_SUFFIX = ".part"
@@ -48,21 +49,43 @@ def temporary_name(file_name: str) -> str:
     return f".{file_name}{TEMPORARY_SUFFIX}"
 
 
-def consumer_view(path: Path, handover: Path, consumer_path: Path | None) -> Path:
-    """Return the path of a file in the hand-over folder as the consumer sees it.
+def consumer_path_problem(consumer_path: str | None) -> str | None:
+    """Say why ``provider.consumer_path`` cannot be reported to a consumer, or ``None``.
+
+    The path is reported as the path of a finished file, so it must be absolute as the API
+    means it (``is_absolute_path``: from ``/``, on a drive or on a UNC share). ``None`` (not set)
+    is fine.
+    """
+    if consumer_path is None or is_absolute_path(consumer_path):
+        return None
+    return (
+        "provider.consumer_path must be an absolute path as the party server sees it "
+        "(from /, with a drive letter such as C:\\ or a share such as \\\\server\\share)"
+    )
+
+
+def consumer_view(path: Path, handover: Path, consumer_path: str | None) -> str:
+    r"""Return the path of a file in the hand-over folder as the consumer sees it.
+
+    Below ``consumer_path`` the parts of the file's place in the folder are joined in the style
+    of that path: with ``\`` when it is a Windows path (``is_windows_path``: on a drive or a
+    UNC share), else with ``/``. A separator of either kind at the end of ``consumer_path`` is
+    not doubled.
 
     Args:
         path: The file, inside ``handover``.
         handover: The hand-over folder.
-        consumer_path: Where the consumer sees that folder, or ``None`` when it sees it where
-            Vocatron does.
+        consumer_path: Where the consumer sees that folder (``provider.consumer_path``), or
+            ``None`` when it sees it where Vocatron does.
 
     Raises:
         ValueError: If ``path`` is not inside ``handover``.
     """
+    parts = path.relative_to(handover).parts
     if consumer_path is None:
-        return path
-    return consumer_path / path.relative_to(handover)
+        return str(path)
+    separator = "\\" if is_windows_path(consumer_path) else "/"
+    return separator.join((consumer_path.rstrip("\\/"), *parts))
 
 
 def _inside(path: PurePath, folder: PurePath) -> bool:

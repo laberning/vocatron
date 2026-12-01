@@ -12,15 +12,10 @@ time to the party server, and hands the finished MP4 over in a folder the party 
 
 ## Install the part
 
-The server needs two libraries (Starlette and uvicorn) that no other command needs, so they are
-an extra:
-
-```sh
-make setup PROVIDER=1
-```
-
-Without them `vocatron serve` says so and ends with exit code 2; every other command works as
-before.
+A clone of the repository has everything the server needs: `make setup` installs its two
+libraries (Starlette and uvicorn) with the rest. They are an extra of the package, `provider`,
+which an install of the package alone would have to add; without them `vocatron serve` says so
+and ends with exit code 2, and every other command works without them.
 
 ## The hand-over folder
 
@@ -30,7 +25,10 @@ you start; `vocatron serve` refuses to start without it, and with a folder that 
 folder or the output folder, lies inside one of them, or is one of them (symbolic links are
 followed), because that folder holds nothing but finished tracks. If the party server sees the
 folder under another path (a container, a network share), set `provider.consumer_path` to that
-path: it is what Vocatron reports. See [Files and folders](folders.md#the-hand-over-folder).
+path: it is what Vocatron reports, and it must be an absolute path as the party server sees it:
+from `/`, or on Windows with a drive letter (`D:` and `\` or `/`) or a network share
+(`\\server\share`); the file name is added with `\` to a Windows path and with `/` to any
+other. A relative one stops the start. See [Files and folders](folders.md#the-hand-over-folder).
 
 ```yaml
 provider:
@@ -67,7 +65,9 @@ vocatron serve ~/Music/party
 Keys come from `provider.keys` in the configuration file and from the environment variable
 `VOCATRON_PROVIDER_KEYS`; both are used. Rules:
 
-- A key has no white space. A key with white space, or an empty one, stops the start.
+- A key holds printable ASCII characters only (`!` to `~`): no white space, no control character
+  and no character outside ASCII. An empty key, or one that breaks the rule, stops the start; the
+  message names the rule and never shows the key.
 - **Without any key every caller is accepted**, which is only for trying it on your own machine:
   the server then starts only on a loopback address (`127.0.0.1`, `::1` or `localhost`) and says
   so. To listen on another address (for the party server on another machine, or in a container)

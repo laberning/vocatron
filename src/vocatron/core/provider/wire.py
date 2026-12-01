@@ -45,8 +45,9 @@ MAX_LINE = 65536
 """Most bytes of one line of search results and of one status event."""
 
 
-# A root, or a drive letter (the consumer may be Windows).
-_ABSOLUTE = re.compile(r"/|[A-Za-z]:[\\/]")
+# A Windows root: a drive letter and a separator, or a UNC share (two backslashes, a server name,
+# a separator, a share name, then a separator or the end).
+_WINDOWS_ROOT = re.compile(r"[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+(?:[\\/]|\Z)")
 
 
 def size_of(text: str) -> int:
@@ -98,9 +99,33 @@ def _icon_url(value: str) -> str:
     return value
 
 
+def is_windows_path(value: str) -> bool:
+    r"""Tell whether ``value`` is absolute in the Windows sense: on a drive or a UNC share.
+
+    On a drive means a letter, a colon and a separator (``C:\Music``, ``d:/music``); a share
+    means two backslashes, a server name, a separator and a share name, then a separator or the
+    end (``\\nas\media``, ``\\nas\media\karaoke``). Either separator, ``\`` or ``/``,
+    counts after the start. A drive-relative ``C:Music``, a bare ``\Music`` (rooted on the
+    current drive) and a share without its server or share name (``\\nas``, ``\\\media``)
+    are not.
+    """
+    return _WINDOWS_ROOT.match(value) is not None
+
+
+def is_absolute_path(value: str) -> bool:
+    r"""Tell whether ``value`` starts at a root: ``/``, or a Windows drive or UNC share.
+
+    The one rule of an absolute path of the API, for a path on the wire and for
+    ``provider.consumer_path``: the consumer may run on Windows, so a path on a drive or a share
+    counts (``is_windows_path``). It is narrower than Node's ``path.isAbsolute`` on Windows,
+    which also takes ``\Music`` and an incomplete share.
+    """
+    return value.startswith("/") or is_windows_path(value)
+
+
 def _absolute_path(value: str) -> str:
     """Require a path that starts at the root and holds no NUL, at most ``MAX_PATH`` bytes."""
-    if _ABSOLUTE.match(value) is None:
+    if not is_absolute_path(value):
         message = "must be an absolute path"
         raise ValueError(message)
     if "\0" in value:

@@ -77,11 +77,21 @@ def test_a_fetch_is_pending_then_downloading_then_complete_with_the_track_in_the
     assert not work(party)  # nothing left
 
 
-def test_the_path_is_the_one_the_party_server_sees(world: FakeWorld) -> None:
-    party = Party(world, consumer_path="/mnt/party")
+@pytest.mark.parametrize(
+    ("consumer_path", "seen"),
+    [
+        ("/mnt/party", "/mnt/party/Artist - Title.mp4"),
+        ("D:\\Party\\", "D:\\Party\\Artist - Title.mp4"),
+        ("\\\\nas\\party", "\\\\nas\\party\\Artist - Title.mp4"),
+    ],
+)
+def test_the_path_is_the_one_the_party_server_sees(
+    world: FakeWorld, consumer_path: str, seen: str
+) -> None:
+    party = Party(world, consumer_path=consumer_path)
     fetch(party)
     work(party)
-    assert party.hub.of(ALPHA)[-1].path == "/mnt/party/Artist - Title.mp4"
+    assert party.hub.of(ALPHA)[-1].path == seen
     assert party.hub.of(ALPHA)[-1].status == "complete"
 
 

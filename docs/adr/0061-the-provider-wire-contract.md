@@ -32,7 +32,11 @@ Option 1.
 - **The models.** Every message is a Pydantic model in `core/provider/` with the limits of the
   description (lengths in UTF-8 bytes, value ranges). Their JSON schemas are committed in
   `schemas/` and checked like those of the stage files (ADR-0006), so a change of a shape is a
-  visible change.
+  visible change. The normal `make schemas` never rewrites a committed file; the separate
+  target `make schemas-provider` rewrites these five files from the models and sets their lines in
+  `schemas/SHA256SUMS`, and nothing else. It is for a correction of Vocatron's reading of API
+  version 0, reviewed in the diff; a change of the description itself moves the pin above and
+  comes with a new ADR.
 - **The rules** are pure functions in `core/provider/` with property tests: what a fetch and a
   cancel do to a download in each of its states, which downloads a status stream with `since`
   shows, how search results are cut into lines of at most 64 KiB, and that every accepted fetch
@@ -42,7 +46,9 @@ Option 1.
   copied.
 - **Consumers.** Every key is one consumer; its identity is the SHA-256 of the key, the key
   itself is never stored. Keys come from `provider.keys` or the environment variable
-  `VOCATRON_PROVIDER_KEYS`. Without a key the server accepts every caller as one consumer, and
+  `VOCATRON_PROVIDER_KEYS`. A key holds printable ASCII characters only (0x21 to 0x7E); an empty
+  key or one with any other character stops the start, with a message that names the rule and
+  never shows the key. Without a key the server accepts every caller as one consumer, and
   only on a loopback address; on any other address it refuses to start without a key.
 - **State.** The downloads of every consumer (item, status, progress, timestamp, meta, path,
   error) are stored in the library database (ADR-0059). After a restart a download that was

@@ -8,7 +8,6 @@ The tests report numbers and verdicts only, never a line of the lyrics (AGENTS.m
 in AGENTS.md: a timeout, and the 75 % cap and half precision inside the workers."""
 
 import time
-from pathlib import Path
 
 import pytest
 
@@ -57,4 +56,4 @@ def test_a_requested_song_is_handed_over_and_leaves_no_work_folder() -> None:
 
     again = make_requested(track, folder, config, engines)
     assert isinstance(again, Handed) and again.reused
-    assert Path(again.path) == result.path
+    assert again.path == result.path

@@ -8,6 +8,7 @@ from hypothesis import strategies as st
 
 from vocatron.core.provider.auth import (
     ANONYMOUS_KEY,
+    KEY_RULE,
     KEYS_VARIABLE,
     bearer_key,
     consumer_id,
@@ -18,27 +19,58 @@ from vocatron.core.provider.auth import (
     may_listen,
 )
 
-KEY = st.text(
-    st.characters(blacklist_categories=("Z", "C"), blacklist_characters=" "),
-    min_size=1,
-    max_size=40,
-)
+KEY = st.text(st.characters(min_codepoint=0x21, max_codepoint=0x7E), min_size=1, max_size=40)
+OUTSIDE = st.characters(max_codepoint=0x20) | st.characters(min_codepoint=0x7F)
 
 
 @given(KEY)
-def test_a_key_without_white_space_is_fine(key: str) -> None:
+def test_a_key_of_printable_ascii_is_fine(key: str) -> None:
     assert key_problem(key) is None
 
 
-@pytest.mark.parametrize("key", ["", "a b", " a", "a ", "a\tb", "a\nb", "a b", "a b", "a\0"])
-def test_an_empty_key_or_one_with_white_space_or_controls_is_refused(key: str) -> None:
-    assert key_problem(key) is not None
+@given(KEY, OUTSIDE, KEY)
+def test_one_character_outside_printable_ascii_refuses_a_key_wherever_it_stands(
+    before: str, odd: str, after: str
+) -> None:
+    assert key_problem(before + odd + after) == KEY_RULE
 
 
-def test_the_problem_says_what_is_wrong_and_never_holds_the_key() -> None:
+@pytest.mark.parametrize(
+    "key",
+    [
+        "a b",
+        " a",
+        "a ",
+        "a\tb",
+        "a\nb",
+        "a\u00a0b",
+        "a\u3000b",
+        "a\0",
+        "a\x7f",
+        "schl\u00fcssel",
+        "k\u20ac",
+        "a\u200bb",
+    ],
+)
+def test_a_key_with_white_space_a_control_or_a_character_outside_ascii_is_refused(key: str) -> None:
+    assert key_problem(key) == KEY_RULE
+
+
+def test_the_edges_of_printable_ascii_are_in() -> None:
+    assert key_problem("!") is None
+    assert key_problem("~") is None
+    assert key_problem(" ") == KEY_RULE
+    assert key_problem("\x7f") == KEY_RULE
+
+
+def test_an_empty_key_is_refused() -> None:
     assert key_problem("") == "a key is empty"
-    assert key_problem("sec ret") == "a key contains white space or a control character"
-    assert "secret" not in (key_problem("sec ret") or "")
+
+
+def test_the_problem_names_the_rule_and_never_holds_the_key() -> None:
+    assert "0x21 to 0x7E" in KEY_RULE
+    assert "white space" in KEY_RULE
+    assert "sec" not in (key_problem("sec\u00e9ret") or "")
 
 
 @pytest.mark.parametrize("scheme", ["Bearer", "bearer", "BEARER", "bEaReR"])

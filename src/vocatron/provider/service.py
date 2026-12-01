@@ -85,7 +85,7 @@ def outcome(requested: Requested) -> Result:
     """Return what became of a requested song as the result a download takes."""
     match requested:
         case Handed(path=path):
-            return Finished(str(path))
+            return Finished(path)
         case Failed(message=message):
             return WorkFailed(message)
         case _:

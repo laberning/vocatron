@@ -21,6 +21,8 @@ from vocatron.core.provider.wire import (
     FetchRequest,
     SearchRequest,
     SearchResult,
+    is_absolute_path,
+    is_windows_path,
     meta_size,
     shape_text,
     wire_schema_files,
@@ -263,7 +265,9 @@ def test_eta_belongs_to_pending_and_downloading_and_is_at_most_a_day() -> None:
     assert refused(DownloadState, state(status="complete", progress=1, path="/a", eta=5))
 
 
-@pytest.mark.parametrize("path", ["a.mp4", "rel/a.mp4", "", "./a", "/a\0b"])
+@pytest.mark.parametrize(
+    "path", ["a.mp4", "rel/a.mp4", "", "./a", "/a\0b", "\\a.mp4", "C:a.mp4", "\\\\nas"]
+)
 def test_a_path_is_absolute_without_nul(path: str) -> None:
     assert refused(DownloadState, state(status="complete", progress=1, path=path))
 
@@ -273,8 +277,46 @@ def test_an_absolute_path_may_be_posix_or_windows_and_has_a_length_limit() -> No
     assert not refused(DownloadState, state(**complete, path="/srv/k/A - B.mp4"))
     assert not refused(DownloadState, state(**complete, path="C:\\Music\\A - B.mp4"))
     assert not refused(DownloadState, state(**complete, path="D:/Music/a.mp4"))
+    assert not refused(DownloadState, state(**complete, path="\\\\nas\\music\\a.mp4"))
     assert not refused(DownloadState, state(**complete, path="/" + "p" * 4095))
     assert refused(DownloadState, state(**complete, path="/" + "p" * 4096))
+
+
+SEPARATOR = st.sampled_from(["\\", "/"])
+PART = st.text(st.characters(exclude_characters="\\/"), min_size=1)
+
+
+@given(st.text())
+def test_a_path_from_the_root_is_absolute_and_never_a_windows_path(rest: str) -> None:
+    assert is_absolute_path("/" + rest)
+    assert not is_windows_path("/" + rest)
+
+
+@given(st.sampled_from("aZcz"), SEPARATOR, st.text())
+def test_a_path_on_a_drive_is_an_absolute_windows_path(
+    drive: str, separator: str, rest: str
+) -> None:
+    path = f"{drive}:{separator}{rest}"
+    assert is_windows_path(path) and is_absolute_path(path)
+    assert not is_absolute_path(f"{drive}:{rest.lstrip('\\/')}")  # drive-relative
+
+
+@given(PART, SEPARATOR, PART, st.sampled_from(["", "\\", "/"]), st.text())
+def test_a_path_on_a_share_needs_a_server_and_a_share_name(
+    server: str, separator: str, share: str, end: str, rest: str
+) -> None:
+    path = f"\\\\{server}{separator}{share}{end}{rest if end else ''}"
+    assert is_windows_path(path) and is_absolute_path(path)
+    assert not is_absolute_path(f"\\\\{server}")
+    assert not is_absolute_path(f"\\\\{server}{separator}")
+    assert not is_absolute_path(f"\\\\{separator}{share}")
+    assert not is_absolute_path(f"\\{server}{separator}{share}")  # rooted on the current drive
+
+
+@given(st.text())
+def test_a_path_that_starts_with_no_root_is_not_absolute(path: str) -> None:
+    starts = path[:1] in {"/", "\\"} or path[1:2] == ":"
+    assert is_absolute_path(path) <= starts
 
 
 def test_an_error_text_has_a_length_limit() -> None:
@@ -320,7 +362,7 @@ def test_every_wire_model_has_a_committed_schema_that_matches() -> None:
     assert len(files) == len(WIRE_MODELS) == 5
     for name, text in files.items():
         assert (SCHEMAS / name).read_text(encoding="utf-8") == text, (
-            f"{name} changed: a shape of the provider API moved (then run `make schemas`)"
+            f"{name} changed: a shape of the provider API moved (then run `make schemas-provider`)"
         )
 
 

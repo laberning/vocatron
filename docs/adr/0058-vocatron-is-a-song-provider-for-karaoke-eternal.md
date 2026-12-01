@@ -49,9 +49,10 @@ Option 1, with Starlette and uvicorn.
 - **Naming.** The repository names Karaoke Eternal and its provider API where this part is
   decided, documented and tested. It is the one karaoke program the repository names.
 - **Command.** `vocatron serve <music folder>` starts the provider. The libraries of the server
-  are the extra `provider` (`starlette`, `uvicorn`); `make setup PROVIDER=1` installs it, the
-  development environment and CI always do. Without the extra the command says how to install it
-  and ends with the usage exit code; every other command works without it.
+  are the extra `provider` (`starlette`, `uvicorn`); a clone always has them (the development
+  group includes the extra, so `make setup` and CI install them); the extra is what an install of
+  the package alone would add. Without them the command says so and ends with the usage exit
+  code; every other command works without it.
 - **Layers.** A layer `provider` sits between `cli` and `stages`:
 
   ```mermaid
