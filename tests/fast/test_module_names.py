@@ -50,6 +50,7 @@ WORDS = frozenset(
         "doctor",
         "document",
         "downloader",
+        "downloads",
         "en",
         "encode",
         "engines",

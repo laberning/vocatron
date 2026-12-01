@@ -78,6 +78,93 @@ change of that pin, and the pin belongs to the description fixed in
 `tests/slow/test_serve_real.py` starts the real command on a free port, makes the requests over a
 socket, and stops it with `SIGINT` and `SIGTERM` (exit code 0); a taken port ends it with 1.
 
+## The downloads
+
+A download is one consumer's request for one item (ADR-0061). The rules are pure functions in
+`vocatron.core.provider.downloads`: each takes the download as it is and the facts it needs, and
+returns the new download with the effects the caller carries out. Nothing there looks anything
+up, reads a clock or does I/O; the fetch and cancel endpoints and the worker call the rules and
+carry out the effects.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+    F[fetch] --> R[rules]
+    C[cancel] --> R
+    W[work: progress,<br/>result] --> R
+    R --> S[(downloads table)]
+    R -- Emit --> E[event]
+    R -- Enqueue, Withdraw --> L[line]
+    R -- CheckTrack --> T[look at the file]
+```
+
+| Part | What it is |
+|---|---|
+| `Download` | consumer, item, status, progress, `eta` (expected seconds), timestamp, meta, title, artist, path, error. The model refuses what its status forbids (see the rules below). |
+| `Fetch`, `Facts`, `Work` | The request (with title and artist from the index) and what the caller looked up: is this download's own request in the line (`own_work`), what work runs or waits for the song (`song_work`), is the file still in place (`track_in_place`, `None` while not looked at). |
+| `on_fetch`, `on_cancel`, `on_progress`, `on_wait`, `on_result` | The rules; each returns a `Step` (the new download and its effects). `on_wait` updates the expected waiting time of a pending download. |
+| Effects | `Emit(download)`, `Enqueue(request, song)`, `Withdraw(request)`, `CheckTrack()`. A request id is `request_id(consumer, item)`. |
+| Results of the work | `Finished(path)`, `Failed(message)`, `Stopped()`. |
+| `to_event`, `parse_since`, `in_stream`, `thin`, `Sent` | The `DownloadState` of a download (source `Vocatron`); the filter of a stream; which progress events are sent. |
+
+Cases the description leaves open, and what Vocatron does: a complete download whose file was
+not looked at yet changes nothing and asks for `CheckTrack` (look, then call again); a download
+keeps the title and artist it was started with when a repeat fetch replaces timestamp and meta; a
+failure without a message says `the song could not be made`; a stopped work changes no
+download; `since` filters only when it is a finite decimal number (`nan`, `inf`, an empty or
+other text mean no filter); a clock that goes back lets a progress event pass; an item id that a
+consumer sends is not checked here (the endpoint answers `404` for an unknown one, and `404` for a
+cancel of a download that does not exist: `on_cancel` takes an existing download).
+
+What the caller of the rules owes them: the file `CheckTrack` asks about is the one Vocatron
+handed over (`path` is where the consumer sees it, which may be elsewhere); `Facts.song_work` is
+`None` for a song that is being stopped, as `line.enqueue` does not join such a song; `Sent` is
+the last event sent of a download, whatever rule made it; a progress event that `thin` holds
+back is sent with the download's latest state once the second is over, unless a newer one went
+out, so the last progress and estimate always arrive. `eta` is stored as it was when a rule set
+it; the description measures it from when an event is sent.
+
+### The rules and their tests
+
+Tests are in `tests/fast/core/provider/test_downloads.py` (examples) and
+`test_downloads_properties.py` (random sequences of fetches, cancels, progress, results, lost files
+and restarts from three consumers and two items, with the real line as the work and the in-memory
+index as the store; after every step it checks the invariants and in the end that the line
+drained leaves nothing unfinished). The sequences start from an empty world, from one with work
+lost in a restart and a running song two consumers share, and from one where that song is being
+stopped, so every run meets those cases.
+
+| Rule | Test |
+|---|---|
+| No download, one that is `canceled` or `error`, one `complete` with its file gone, or one `pending` or `downloading` without work behind it: a new download with the fetch's `timestamp` and `meta`, the request queued, and an event. | `test_a_fetch_without_a_download_starts_a_pending_one_and_queues_the_song`, `test_a_fetch_after_cancel_or_error_starts_a_new_download`, `test_a_complete_download_with_its_track_gone_starts_anew`, `test_a_download_without_work_behind_it_starts_anew`, `test_work_of_other_consumers_does_not_keep_a_download_that_has_none` |
+| The new download is `pending`, or takes the state of work that runs for the song (`downloading` above 0, its expected time). | `test_a_new_download_takes_the_state_of_work_that_runs_for_the_song`, `test_a_new_download_for_a_song_that_waits_is_pending_with_the_wait`, `test_the_work_state_is_cut_to_what_the_wire_allows` |
+| A download that is `pending` or `downloading` with its work, or `complete` with its file in place: `timestamp` and `meta` are replaced (none removes `meta`), the work is left, the current state is emitted again. | `test_a_repeat_fetch_with_work_replaces_timestamp_and_meta_and_emits_the_state`, `test_a_repeat_fetch_without_meta_removes_it`, `test_a_repeat_fetch_of_a_complete_download_with_its_track_emits_it_again`, `test_the_title_stays_with_a_download_that_goes_on` |
+| The file of a complete download is checked before it is emitted again. | `test_a_complete_download_asks_for_the_file_check_before_anything_else`, the property test (`CheckTrack` is answered, then the fetch decides) |
+| A cancel makes `pending` or `downloading` `canceled` (progress and timestamp as they are) and withdraws its own request; the line stops the work only when no other consumer's request is left for it (`line.cancel`), and a request lost in a restart stops nothing. | `test_a_cancel_ends_an_unfinished_download_and_keeps_the_progress`, `test_the_work_is_not_stopped_while_another_consumer_waits_for_it`, `test_a_cancel_whose_request_was_lost_in_a_restart_stops_nobody_elses_work`, the property test (`line.cancel` says stop, and the running song is stopped, exactly when its last request is withdrawn; nobody else's request leaves the line) |
+| A finished download stays as it is and is emitted again by a cancel; it is never changed by progress, wait or result. | `test_a_cancel_of_a_finished_download_changes_nothing_and_emits_it_again`, `test_progress_does_not_touch_a_finished_download` |
+| Progress is 0 while pending, never falls while downloading, is exactly 1 when complete; canceled and error keep the last value; complete has a path; an error message is at most 1024 bytes (cut on a character boundary). | `test_the_first_progress_makes_a_pending_download_downloading`, `test_progress_never_falls_and_is_cut_to_zero_and_one`, `test_a_result_completes_with_progress_one_and_the_path`, `test_a_failure_keeps_the_last_progress_and_a_message_of_at_most_1024_bytes`, `test_text_is_cut_on_a_character_boundary`, `test_a_download_that_breaks_what_its_status_promises_is_refused`, the property test |
+| Progress that changes nothing gives no event; a new waiting time of a pending download gives one. | `test_progress_that_changes_nothing_gives_no_event`, `test_the_wait_of_a_pending_download_is_updated_and_emitted_when_it_changes`, the property test (every change by progress, wait or result is emitted, and nothing else) |
+| A stopped work changes no download. | `test_a_stopped_work_changes_nothing` |
+| Every accepted fetch and cancel yields at least one event, and every event is a valid `DownloadState` for that consumer only. | the property test; `test_the_event_carries_the_stored_fields_and_the_source_vocatron` |
+| A stream with `since` shows exactly the downloads with `timestamp >= since`, in the snapshot and live; `since` is a finite decimal number or no filter. | `test_a_stream_shows_the_downloads_with_a_timestamp_from_since_on`, `test_since_filters_only_when_it_is_a_finite_decimal_number`, `test_a_stream_with_since_shows_exactly_the_downloads_from_that_timestamp_on` |
+| Progress events (of `on_progress` and `on_wait`) pass once a second, a change of status always; the events of a fetch, a cancel and a result are never thinned. | `test_progress_events_pass_once_a_second_and_a_new_status_always`, `test_thinning_lets_a_change_of_status_pass_and_the_rest_once_a_second` |
+| A consumer's downloads never show in or change by another consumer's requests; two pairs never share a request id. | the property test (the downloads and requests of the others are the same after every fetch and cancel), `test_two_consumers_and_two_items_never_share_a_request_id`, `check_downloads` in the library kit |
+| After a restart a waiting or running download has no work behind it; the next fetch starts it again. | the property test (`restart`), `test_a_download_without_work_behind_it_starts_anew` |
+
+### The store
+
+`LibraryIndex` has `download(consumer, item)`, `put_download` (replaces the one of the same
+consumer and item), `downloads_of(consumer)` (by item id) and `downloads_for(item)` (by consumer).
+The table `downloads` is schema version 4 of the library database
+([library.md](library.md#the-database)); an older file is migrated when it is opened. The fake
+and the SQLite adapter pass `check_downloads`; `test_library_index::test_a_version_3_file_is_migrated_and_gets_the_table_of_downloads`
+holds the migration, and the shared kit holds that downloads survive a close and a new open.
+A caller that reads a download, applies a rule and writes it back must do so under one lock: the
+store does not make the three steps one transaction.
+
 ## Songs on request
 
 A server asks Vocatron for single songs at any time. Each is made with the stages, engines and
@@ -108,6 +195,7 @@ flowchart LR
 | The line | `vocatron.core.provider.line` | An immutable `Line` of `Entry` values (a song and the requests for it). `enqueue`, `cancel`, `start_next` and `finish` return a new line; `waits` gives the expected seconds of every request. |
 | The hand-over rules | `vocatron.core.provider.handover` | The file name in the hand-over folder, the temporary name, `consumer_view`, `handover_problem` (the folder must not be, lie inside or contain the music or output folder; it compares the paths it is given, so the caller passes them resolved), the `HandedOver` record and `made_before`. |
 | Moving a file | `FileStore.move_into_place`, `FileStore.delete_folder`, `FileStore.resolve` | The track appears complete or not at all; a folder is deleted with its content; a path is resolved with its symbolic links followed. |
+| The downloads | `vocatron.core.provider.downloads`, `LibraryIndex.download`, `put_download`, `downloads_of`, `downloads_for` | The rules of a provider download and their store; see [The downloads](#the-downloads). |
 | The record | `LibraryIndex.handed_over`, `LibraryIndex.record_handover` | The table `handed_over` of the library database. |
 | Making one song | `vocatron.stages.request` | `song_of`, `plan_requested` and `make_requested`. |
 | The settings | `provider.handover`, `provider.consumer_path` | See [Configuration](../user/config.md#provider). |

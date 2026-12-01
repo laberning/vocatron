@@ -46,13 +46,17 @@ flowchart LR
 
 ## The database
 
-- Three tables. `tracks` has the id as primary key and the path unique. `tracks_fts` is an FTS5
+- Four tables. `tracks` has the id as primary key and the path unique. `tracks_fts` is an FTS5
   table over artist and title (`unicode61 remove_diacritics 2`, prefix indexes for 2 and 3
   characters) whose rowid is the rowid of the song in `tracks`; a missing artist is stored as
   empty text. `handed_over` (schema version 3) has one row per song that was made on request and
   handed over, by the song's id: its track's file name, the size and modification time its audio
   file had, the status and the reasons (see [Songs on request](provider.md)). A scan does not touch
-  it, so a song that is dropped and comes back is still known.
+  it, so a song that is dropped and comes back is still known. `downloads` (schema version 4)
+  has one row per provider consumer and item (primary key both, an index on the item): status,
+  progress, expected seconds, timestamp, the consumer's metadata as JSON text, title, artist, path
+  and error (see [The downloads](provider.md#the-downloads)). The consumer is the hash of its key.
+  A scan does not touch it either: a download outlives the song's place in the index.
 - The schema version is `PRAGMA user_version`; it is the number of steps of `MIGRATIONS` that were
   applied. A new schema is a new step at the end of the list, never a change to an earlier step.
   A file with a higher version than the list is refused with a `LibraryError`; so is a file that
@@ -108,7 +112,9 @@ The fake (`tests/fakes/library.py`) and the SQLite adapter pass the same conform
 (`tests/conformance/library_kit.py`, run by `tests/fast/engines/test_library_index.py`), which also
 has a test with several reading threads and the shared search cases (`check_search`: prefix, two
 words, accents, case, signs, nothing found, limit, and a search that follows added, changed,
-moved and removed songs). The SQLite tests add the migration of a version 1 file, the rows of both
+moved and removed songs). The kit's `check_downloads` holds the downloads (replace, every field and a nested `meta` back,
+the lists by consumer and by item, a restart, independence from the songs). The SQLite tests add the
+migrations of a version 1, 2 and 3 file, the rows of both
 tables and the relevance order. `tests/fast/core/library/test_search.py` has the property tests of the
 words and expression: every expression is accepted by a real FTS5 table, the fake's rule gives
 the same answer as SQLite on Latin-1, and the words of a tag in Latin, Greek, Cyrillic, Arabic,

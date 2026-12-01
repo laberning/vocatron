@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 from vocatron.core.library.track import Stamp, Track, item_id
+from vocatron.core.provider.downloads import Download
 from vocatron.core.provider.handover import HandedOver
 from vocatron.engines.protocols import LibraryOpener
 
@@ -218,4 +219,71 @@ def check_handover_records(opener: LibraryOpener, file: Path) -> None:
 
     again = opener.open(file)  # a restart
     assert again.handed_over(song.id) == second
+    again.close()
+
+
+def make_download(consumer: str, item: str, **changes: object) -> Download:
+    """Return a pending download of ``item`` by ``consumer`` (invented title and artist)."""
+    values: dict[str, object] = {
+        "consumer": consumer,
+        "item": item,
+        "status": "pending",
+        "timestamp": 1700000000,
+        "title": "Title",
+        "artist": "Artist",
+    }
+    return Download.model_validate(values | changes)
+
+
+def check_downloads(opener: LibraryOpener, file: Path) -> None:
+    """Run the cases of the provider downloads on ``opener`` with the index file ``file``."""
+    index = opener.open(file)
+    assert index.download("a", "x") is None
+    assert index.downloads_of("a") == []
+    assert index.downloads_for("x") == []
+
+    first = make_download("a", "x")
+    index.put_download(first)
+    assert index.download("a", "x") == first
+    assert index.download("b", "x") is None  # another consumer has none
+    assert index.download("a", "y") is None
+
+    # A download replaces the one of the same consumer and item, with every field.
+    second = make_download(
+        "a",
+        "x",
+        status="complete",
+        progress=1,
+        timestamp=1700000000.5,
+        meta={"user": 42, "nested": {"list": [1, None, "caf\u00e9"], "t": True}},
+        title='Caf\u00e9 "Quoted"',
+        artist="",
+        path="/music/Caf\u00e9.mp4",
+    )
+    index.put_download(second)
+    assert index.download("a", "x") == second
+    failed = make_download("a", "w", status="error", progress=0.25, error="it broke", eta=None)
+    downloading = make_download("a", "z", status="downloading", progress=0.5, eta=12.5)
+    other = make_download("b", "x", timestamp=3, meta=None)
+    for download in (failed, downloading, other):
+        index.put_download(download)
+
+    # Lists: every download of one consumer by item id, of one item by consumer.
+    assert index.downloads_of("a") == [failed, second, downloading]
+    assert index.downloads_of("b") == [other]
+    assert index.downloads_of("c") == []
+    assert index.downloads_for("x") == [second, other]
+    assert index.downloads_for("w") == [failed]
+
+    # Songs and downloads do not depend on each other.
+    song = make_track("a.mp3")
+    index.apply([song], [])
+    index.apply([], [song.path])
+    assert index.downloads_of("a") == [failed, second, downloading]
+    index.close()
+
+    again = opener.open(file)  # a restart
+    assert again.downloads_of("a") == [failed, second, downloading]
+    assert again.download("b", "x") == other
+    assert again.downloads_for("x") == [second, other]
     again.close()

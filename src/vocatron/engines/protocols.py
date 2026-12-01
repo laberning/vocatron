@@ -17,6 +17,7 @@ from vocatron.core.library.track import FoundFile, Stamp, Track
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.models import ModelFile
 from vocatron.core.presets import AudioSettings, Preset
+from vocatron.core.provider.downloads import Download
 from vocatron.core.provider.handover import HandedOver
 from vocatron.core.scene import BackgroundMotion
 from vocatron.core.separation.job import SeparationPlan, SeparationResult
@@ -446,6 +447,28 @@ class LibraryIndex(Protocol):
         Raises:
             LibraryError: If the index cannot be written.
         """
+        ...
+
+    def download(self, consumer: str, item_id: str) -> Download | None:
+        """Return the consumer's download of the item, or ``None``."""
+        ...
+
+    def put_download(self, download: Download) -> None:
+        """Store ``download``, replacing the one of the same consumer and item.
+
+        Downloads do not depend on the songs of the index: a scan changes nothing here.
+
+        Raises:
+            LibraryError: If the index cannot be written.
+        """
+        ...
+
+    def downloads_of(self, consumer: str) -> list[Download]:
+        """Return every download of the consumer, ordered by item id."""
+        ...
+
+    def downloads_for(self, item_id: str) -> list[Download]:
+        """Return the downloads of the item of every consumer, ordered by consumer."""
         ...
 
     def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:

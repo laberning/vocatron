@@ -15,11 +15,12 @@ from vocatron.core.cdg.file import CdgFile, CdgValues
 from vocatron.core.layout import rules, sample
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.profiles import model as profile
-from vocatron.core.provider import line, wire
+from vocatron.core.provider import downloads, line, wire
 from vocatron.core.separation.file import SeparationFile
 from vocatron.core.song import SongInfo
 from vocatron.core.stage_file import Fingerprint
 from vocatron.core.status import SongStatus
+from vocatron.engines import library_db, protocols
 from vocatron.stages import bench, request
 from vocatron.stages.alignment import (
     Pinned,
@@ -36,6 +37,23 @@ _ = (
     line.enqueue,
     line.cancel,
     line.start_next,
+    # The endpoints of fetch, cancel and status and the worker that carry out the rules of a
+    # download and use its store come next; until then the tests are the users.
+    downloads.on_fetch,
+    downloads.on_cancel,
+    downloads.on_wait,
+    downloads.on_result,
+    downloads.to_event,
+    downloads.parse_since,
+    downloads.in_stream,
+    downloads.thin,
+    downloads.Step.effects,
+    library_db.SqliteIndex.put_download,
+    library_db.SqliteIndex.downloads_of,
+    library_db.SqliteIndex.downloads_for,
+    protocols.LibraryIndex.put_download,
+    protocols.LibraryIndex.downloads_of,
+    protocols.LibraryIndex.downloads_for,
     request.make_requested,
     request.Handed.reused,
     # Read back by the tests of the MP4 tags (stage 1 and 2), no stage needs it.

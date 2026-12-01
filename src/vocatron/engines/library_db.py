@@ -13,6 +13,7 @@ from pathlib import Path
 
 from vocatron.core.library.search import match_expression
 from vocatron.core.library.track import Stamp, Track
+from vocatron.core.provider.downloads import Download
 from vocatron.core.provider.handover import HandedOver
 from vocatron.engines.protocols import LibraryError
 
@@ -82,7 +83,40 @@ def _create_handed_over(db: sqlite3.Connection) -> None:
     )
 
 
-MIGRATIONS: tuple[Migration, ...] = (_create_tracks, _create_search, _create_handed_over)
+def _create_downloads(db: sqlite3.Connection) -> None:
+    """Version 4: the downloads of every provider consumer (ADR-0061).
+
+    One row per consumer and item. The consumer is the hash of its key, never the key. ``meta``
+    is the consumer's metadata as JSON text, ``NULL`` when it sent none. A download lives on
+    when its song leaves the index, so there is no link to ``tracks``.
+    """
+    db.execute(
+        """
+        CREATE TABLE downloads (
+            consumer TEXT NOT NULL,
+            item TEXT NOT NULL,
+            status TEXT NOT NULL,
+            progress REAL NOT NULL,
+            eta REAL,
+            timestamp REAL NOT NULL,
+            meta TEXT,
+            title TEXT NOT NULL,
+            artist TEXT NOT NULL,
+            path TEXT,
+            error TEXT,
+            PRIMARY KEY (consumer, item)
+        )
+        """
+    )
+    db.execute("CREATE INDEX downloads_by_item ON downloads (item)")
+
+
+MIGRATIONS: tuple[Migration, ...] = (
+    _create_tracks,
+    _create_search,
+    _create_handed_over,
+    _create_downloads,
+)
 """The steps from an empty file to the newest schema; step ``n`` leads to version ``n + 1``. A
 step is added at the end and never changed afterwards."""
 
@@ -105,6 +139,20 @@ def _row(track: Track) -> tuple[object, ...]:
 def _track(row: Sequence[object]) -> Track:
     """Return the song of a row whose values are in the order of ``COLUMNS``."""
     return Track.model_validate(dict(zip(_NAMES, row, strict=True)))
+
+
+DOWNLOAD_COLUMNS = (
+    "consumer, item, status, progress, eta, timestamp, meta, title, artist, path, error"
+)
+
+
+def _download(row: Sequence[object]) -> Download:
+    """Return the download of a row whose values are in the order of ``DOWNLOAD_COLUMNS``."""
+    names = DOWNLOAD_COLUMNS.split(", ")
+    values = dict(zip(names, row, strict=True))
+    meta = values["meta"]
+    values["meta"] = None if meta is None else json.loads(str(meta))
+    return Download.model_validate(values)
 
 
 def _delete(db: sqlite3.Connection, where: str, values: tuple[str, ...]) -> None:
@@ -242,6 +290,62 @@ class SqliteIndex:
             )
         except sqlite3.OperationalError as error:
             raise LibraryError(f"cannot write {self._path}: {error}") from error
+
+    def download(self, consumer: str, item_id: str) -> Download | None:
+        """Return the consumer's download of the item, or ``None``."""
+        row = (
+            self._connection()
+            .execute(
+                f"SELECT {DOWNLOAD_COLUMNS} FROM downloads WHERE consumer = ? AND item = ?",
+                (consumer, item_id),
+            )
+            .fetchone()
+        )
+        return None if row is None else _download(row)
+
+    def put_download(self, download: Download) -> None:
+        """Store the download, replacing the one of the same consumer and item.
+
+        Raises:
+            LibraryError: If the file cannot be written.
+        """
+        meta = None if download.meta is None else json.dumps(download.meta)
+        try:
+            self._connection().execute(
+                f"INSERT OR REPLACE INTO downloads ({DOWNLOAD_COLUMNS}) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    download.consumer,
+                    download.item,
+                    download.status,
+                    download.progress,
+                    download.eta,
+                    download.timestamp,
+                    meta,
+                    download.title,
+                    download.artist,
+                    download.path,
+                    download.error,
+                ),
+            )
+        except sqlite3.OperationalError as error:
+            raise LibraryError(f"cannot write {self._path}: {error}") from error
+
+    def downloads_of(self, consumer: str) -> list[Download]:
+        """Return every download of the consumer, ordered by item id."""
+        rows = self._connection().execute(
+            f"SELECT {DOWNLOAD_COLUMNS} FROM downloads WHERE consumer = ? ORDER BY item",
+            (consumer,),
+        )
+        return [_download(row) for row in rows]
+
+    def downloads_for(self, item_id: str) -> list[Download]:
+        """Return the downloads of the item of every consumer, ordered by consumer."""
+        rows = self._connection().execute(
+            f"SELECT {DOWNLOAD_COLUMNS} FROM downloads WHERE item = ? ORDER BY consumer",
+            (item_id,),
+        )
+        return [_download(row) for row in rows]
 
     def count(self) -> int:
         """Return the number of songs in the index."""

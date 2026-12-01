@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 
 from conformance.library_kit import (
+    check_downloads,
     check_handover_records,
     check_library,
     check_search,
     check_threads,
+    make_download,
     make_track,
 )
 from fakes.library import InMemoryLibrary
@@ -33,6 +35,10 @@ def test_the_index_keeps_its_songs_and_changes_them_in_one_step(
 
 def test_handed_over_songs_are_recorded(opener: LibraryOpener, tmp_path: Path) -> None:
     check_handover_records(opener, tmp_path / "vocatron-library.db")
+
+
+def test_provider_downloads_are_stored_and_listed(opener: LibraryOpener, tmp_path: Path) -> None:
+    check_downloads(opener, tmp_path / "vocatron-library.db")
 
 
 def test_the_search_answers_the_shared_cases(opener: LibraryOpener, tmp_path: Path) -> None:
@@ -116,6 +122,7 @@ def test_an_index_held_by_another_writer_too_long_is_refused_with_a_clear_messag
     for write in (
         lambda: index.apply([make_track("a.mp3")], []),
         lambda: index.record_handover(record),
+        lambda: index.put_download(make_download("a", "x")),
     ):
         with closing(sqlite3.connect(file, isolation_level=None)) as other:
             other.execute("BEGIN IMMEDIATE")  # another scan is writing
@@ -125,6 +132,7 @@ def test_an_index_held_by_another_writer_too_long_is_refused_with_a_clear_messag
         write()  # the writer is gone: it works again
     assert index.count() == 1
     assert index.handed_over("x") == record
+    assert index.download("a", "x") == make_download("a", "x")
     index.close()
 
 
@@ -191,4 +199,28 @@ def test_a_version_2_file_is_migrated_and_gets_the_table_of_handed_over_songs(
     index.close()
     with closing(sqlite3.connect(file)) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (len(MIGRATIONS),)
-        assert len(MIGRATIONS) == 3
+        assert len(MIGRATIONS) == 4
+
+
+def test_a_version_3_file_is_migrated_and_gets_the_table_of_downloads(tmp_path: Path) -> None:
+    file = tmp_path / "x.db"
+    old = SqliteLibrary(MIGRATIONS[:3]).open(file)
+    song = make_track("a.mp3")
+    old.apply([song], [])
+    record = HandedOver(id=song.id, file="a.mp4", size=1, mtime_ns=1, status="ok")
+    old.record_handover(record)
+    old.close()
+    with closing(sqlite3.connect(file)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (3,)
+    index = SqliteLibrary().open(file)
+    assert index.get(song.id) == song  # what was there is kept
+    assert index.handed_over(song.id) == record
+    assert index.downloads_of("a") == []
+    download = make_download("a", song.id)
+    index.put_download(download)
+    index.close()
+    with closing(sqlite3.connect(file)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (4,)
+    again = SqliteLibrary().open(file)
+    assert again.download("a", song.id) == download
+    again.close()

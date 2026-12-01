@@ -132,6 +132,10 @@ Title = Annotated[str, Field(min_length=1), AfterValidator(_at_most(MAX_TEXT))]
 Artist = Annotated[str, AfterValidator(_at_most(MAX_TEXT))]
 IconUrl = Annotated[str, AfterValidator(_icon_url)]
 Meta = Annotated[dict[str, JsonValue], AfterValidator(_within_meta_limit)]
+ErrorText = Annotated[str, AfterValidator(_at_most(MAX_TEXT))]
+"""Why a download failed: at most ``MAX_TEXT`` bytes."""
+AbsolutePath = Annotated[str, AfterValidator(_absolute_path)]
+"""The path of a finished file as the consumer sees it."""
 Timestamp = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 """The opaque number of a consumer's fetch: non-negative and finite."""
 
@@ -247,8 +251,8 @@ class DownloadState(_Wire):
     artist: Artist
     source: Title
     iconUrl: IconUrl
-    error: Annotated[str, AfterValidator(_at_most(MAX_TEXT))] | None = None
-    path: Annotated[str, AfterValidator(_absolute_path)] | None = None
+    error: ErrorText | None = None
+    path: AbsolutePath | None = None
     meta: Meta | None = None
 
     @model_validator(mode="after")
