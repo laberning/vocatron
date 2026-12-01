@@ -29,8 +29,16 @@ Option 1. SQLite and FTS5 are part of Python's standard library, so there is no 
 a query is an index lookup whatever the size of the collection; and the same file holds the state
 of the provider (ADR-0061), so a restart loses nothing.
 
-- **The file.** `vocatron-library.db` in the output folder of the music folder (`output.folder`,
-  so `karaoke/` inside the music folder by default). It carries a schema version; an older
+- **The file.** `vocatron-library.db` in the output folder of the music folder. For
+  `vocatron serve` and `vocatron library` that folder lies outside the music folder, so the
+  collection is only read and may be read-only: `<state>/<name>-<id>/`, where `<state>` is the
+  state folder of Vocatron for the user on this system, `<name>` the safe name of the music
+  folder and `<id>` the first 8 hexadecimal characters of the SHA-256 of its resolved path (the
+  same music folder always gets the same folder, two never share one). A host who sets
+  `output.folder` in the configuration file or `--output` gets that folder instead, anchored as
+  for every command (at the folder of the file or the current folder), a folder inside the music
+  folder included. `vocatron make` is unchanged and keeps `karaoke/` inside the folder of the
+  songs. The file carries a schema version; an older
   version is migrated by code, never dropped, because it holds the names of the songs, the record
   of the songs that were made (ADR-0060) and the state of the provider.
 - **What is scanned.** Every audio file (the suffixes `make` accepts) in the music folder and its
@@ -70,4 +78,5 @@ of the provider (ADR-0061), so a restart loses nothing.
 - A song appears in the search whether or not lyrics can be found for it; a song without lyrics
   fails when it is requested (ADR-0060).
 - The database file is one more file in the output folder; deleting the output folder still
-  removes everything Vocatron made.
+  removes everything Vocatron made, and the next start scans the music folder again.
+- A scan leaves out the output folder when a host has put it inside the music folder.

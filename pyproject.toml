@@ -12,6 +12,7 @@ dependencies = [
     "lingua-language-detector>=2.2,<3",
     "numpy>=2.3,<3",
     "pillow>=12,<13",
+    "platformdirs>=4.13,<5",
     "pydantic>=2.14,<3",
     "rich>=15,<16",
     "rotary-embedding-torch>=0.9,<0.10",

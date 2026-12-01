@@ -86,10 +86,54 @@ Behind a proxy or a published container port, set `provider.public_url` to the a
 reaches the server under, for example `https://karaoke.example/vocatron`: the icon of the
 provider, which the browsers of the singers load without a key, is built from it.
 
+## What lies where
+
+The server only reads the music folder; it writes nothing into it, so the collection may be
+read-only or on a network drive. What it keeps lies in a **state folder** of its own, one for each
+music folder:
+
+```text
+<state>/<name>-<id>/            the output folder of the server
+├── vocatron-library.db         the index of the music folder and the record of the songs made
+├── lyrics/                     lyrics found online, one file for each song, kept so they are looked up once
+└── Artist - Title/             the work folder of a song that was cancelled or failed (deleted when it is done)
+```
+
+`<state>` is the state folder of Vocatron for you on this system:
+
+| System | `<state>` |
+|---|---|
+| Linux | `$XDG_STATE_HOME/vocatron`, else `~/.local/state/vocatron` |
+| macOS | `$XDG_STATE_HOME/vocatron`, else `~/Library/Application Support/vocatron` |
+| Windows | `%LOCALAPPDATA%\vocatron`, in `AppData\Local` of your user folder |
+
+
+`<name>` is the name of the music folder, made safe, and `<id>` the first eight hexadecimal
+characters of the SHA-256 of its full path, so the same music folder always gets the same state
+folder and two music folders never share one. `vocatron serve` says at the start which folder it
+uses, and the hand-over check looks at that folder: the hand-over folder must not lie in it
+either. When the system cannot name a state folder (no home folder is known, as in some
+containers), `serve` and `library` stop with exit code 2 and ask for `XDG_STATE_HOME`,
+`output.folder` or `--output`.
+
+- **Move it.** Set `output.folder` (or `--output`) to the folder you want, a fast disk for
+  example. A relative `output.folder` in the file is relative to the folder of the file, a
+  relative `--output` to the current folder (for the old place inside the music folder, give its
+  full path).
+- **Start over.** Stop the server and delete the folder; the next start scans the music folder
+  again and looks up lyrics again. The tracks in the hand-over folder stay, but are made again when
+  requested, since the record of them was in the index.
+- **Lyrics.** A lyrics file next to the song (`Song.lrc` or `Song.txt`) is used as for
+  `vocatron make`. Without one, the lyrics found online are kept in the `lyrics` folder as
+  `Artist - Title.lrc` or `.txt`, under the name the index gave the song; to correct them, put
+  your own file next to the song, which wins.
+- `vocatron library scan` and `vocatron library search` use the same folder, so they share the
+  index with the server. `vocatron make` is unchanged: it keeps `karaoke/` inside the folder of the songs.
+
 ## How songs appear
 
-The server keeps an index of the music folder (the file `vocatron-library.db` in the output
-folder, see [Folders](folders.md)). It scans the folder in the background when it starts and
+The server keeps an index of the music folder (the file `vocatron-library.db` in its state folder,
+see [What lies where](#what-lies-where)). It scans the folder in the background when it starts and
 again every `provider.rescan_minutes` (60 by default, `0` scans at the start only), so new files
 turn up without a restart. The scan never holds up a request: a search answers from what is
 indexed so far: a long first scan writes the songs it has read in steps of 500, and each step

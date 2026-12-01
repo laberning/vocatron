@@ -48,8 +48,10 @@ Option 1.
   half-written file is ever seen in the hand-over folder, on any operating system.
 - **What is deleted.** After the hand-over the work folder of the song and its other outputs in
   the output folder are deleted. The handed-over track is the only copy. The lyrics file that a
-  lookup wrote next to the song in the music folder stays (ADR-0008), so lyrics are looked up
-  once.
+  lookup found stays, so lyrics are looked up once. For a requested song it is kept in the
+  folder `lyrics` of the output folder, which lies outside the music folder (ADR-0059): this is
+  the named exception to ADR-0008, which stays as it is for `vocatron make`, because the
+  provider writes nothing into the music collection. A lyrics file next to the song still wins.
 - **Made before.** The library database (ADR-0059) records for each handed-over song its file
   name, the size and modification time its audio file had, and its status with the reasons. A
   request for a song with such a record, an unchanged audio file and its track still in the
@@ -82,7 +84,8 @@ Option 1.
 
 - The wait for a song is the time of the songs before it plus its own; the singer sees it.
 - A collection served this way costs the space of its tracks and nothing more. The output folder
-  holds the library database and the work of songs that failed or were cancelled.
+  (outside the music folder, ADR-0059) holds the library database, the lyrics found online and
+  the work of songs that failed or were cancelled.
 - A handed-over track is not made again when Vocatron, a model or the look changes: its stems
   are gone, so a new version means deleting the track and requesting the song again, at the full
   time. `vocatron make` on the same folder still keeps everything.

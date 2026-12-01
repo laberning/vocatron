@@ -71,7 +71,7 @@ the stage's name. A relative path in the file is relative to the folder of the f
 
 | Key | Default | Option | Meaning |
 |---|---|---|---|
-| `output.folder` | `karaoke` | `--output` | Output folder. The default is inside the folder that holds the songs. |
+| `output.folder` | `karaoke` | `--output` | Output folder. For `vocatron make` the default is inside the folder that holds the songs. `vocatron serve` and `vocatron library` use a folder of their own in your state folder unless this is set (in the file or with `--output`), so they write nothing into the music folder; see [The song provider](provider.md#what-lies-where). |
 | `models.folder` | `.cache/models` |  | Where the downloaded [models](models.md) are kept. The default is inside the clone of Vocatron. |
 | `probe.min_duration` | `1.0` |  | Songs shorter than this many seconds fail in the `probe` stage. |
 | `lyrics.duet_pattern` | `duet(t)?` |  | A song whose file name or title tag matches this regular expression (any case) is a duet; a duet without singer marks in its lyrics is marked for review. |
@@ -161,7 +161,8 @@ there is no option to turn them on, so use `separation.keep_backing`. The
 
 | Where | Relative to | Example |
 |---|---|---|
-| The default | the folder that holds the songs | `~/Music/party/karaoke` |
+| The default of `make` | the folder that holds the songs | `~/Music/party/karaoke` |
+| The default of `serve` and `library` | not relative: a folder in your state folder | `~/.local/state/vocatron/party-1a2b3c4d` |
 | The file (`output.folder`) | the folder of the file | `folder: tracks` in `~/vocatron.yaml` gives `~/tracks` |
 | The option (`--output`) | the current folder | `--output out` in `~/` gives `~/out` |
 

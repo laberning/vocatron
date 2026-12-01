@@ -22,6 +22,7 @@ import pytest
 from rich.console import Console
 
 from conftest import corpus_dir
+from fakes.streams import no_state_folder
 from realworld import corpus_path, corpus_song
 from vocatron.cli.app import clone_folder, real_engines
 from vocatron.cli.commands import Edges, run_make, run_status
@@ -54,7 +55,9 @@ class Made:
 def edges(out: StringIO) -> Edges:
     """The real engines, with the consoles in ``out`` so that no summary reaches the test log."""
     console = Console(file=out, width=200, color_system=None)
-    return Edges(real_engines(), console, console, FOLDER, LocalSystemProbe(), CLONE)
+    return Edges(
+        real_engines(), console, console, FOLDER, LocalSystemProbe(), CLONE, no_state_folder
+    )
 
 
 def make() -> Made:

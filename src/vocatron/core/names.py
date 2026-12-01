@@ -4,6 +4,7 @@ A name made here is valid on Linux, macOS and Windows: no forbidden characters, 
 or space, no reserved device name, bounded length. Making a name safe twice changes nothing.
 """
 
+import hashlib
 import re
 from collections.abc import Mapping, Set
 from pathlib import PurePath
@@ -17,6 +18,7 @@ RESERVED = frozenset(
 )
 MAX_BYTES = 200  # UTF-8 bytes; leaves room for a suffix and an extension below the 255 limit
 FALLBACK = "untitled"
+ID_LENGTH = 8  # hexadecimal characters of the path hash in a state folder name
 
 
 def _truncate(text: str) -> str:
@@ -60,6 +62,24 @@ def claim_name(wanted: str, taken: Set[str]) -> str:
         number += 1
         name = f"{wanted} ({number})"
     return name
+
+
+def state_folder_name(music: PurePath) -> str:
+    """Return the name of the folder that holds what a server keeps for the music folder ``music``.
+
+    The name is ``<name>-<id>``: the safe name of the folder, and the first 8 hexadecimal
+    characters of the SHA-256 of its path (as ``PurePath.as_posix`` writes it). The caller passes
+    the path as it really is (resolved), so the same folder always gets the same name, and two
+    folders never share one: the name alone would be the same for ``/a/Music`` and ``/b/Music``.
+
+    Args:
+        music: The path of the music folder.
+
+    Returns:
+        A safe folder name, for example ``Music-1a2b3c4d``.
+    """
+    digest = hashlib.sha256(music.as_posix().encode("utf-8")).hexdigest()[:ID_LENGTH]
+    return f"{safe_name(music.name)}-{digest}"
 
 
 def resolve_collisions[P: PurePath](wanted: Mapping[P, str]) -> dict[P, str]:

@@ -22,8 +22,9 @@ cases it tells you how far they can be trusted.
 - Records of another artist or title are dropped, the remaining versions are grouped by text and
   the version most of them agree on is used.
 - The result is written next to the song: `Song.lrc` if LRCLIB has synced lyrics whose length is
-  within 2 seconds of your recording, else `Song.txt`. This is the only file Vocatron writes into
-  your song folder.
+  within 2 seconds of your recording, else `Song.txt`. This is the only file `vocatron make` writes
+  into your song folder. A song that [the song provider](provider.md#what-lies-where) makes on
+  request keeps the result in its state folder instead, and a file next to the song still wins.
 - Its first row marks it as Vocatron's, with a check of its content: `[re: Vocatron 3f2a…]` in an
   `.lrc` (the usual creator tag, which players ignore) or `written_by: "Vocatron 3f2a…"` in a
   `---` block at the top of a `.txt`. So Vocatron still knows the file is its own in a work folder

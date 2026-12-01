@@ -31,11 +31,12 @@ flowchart LR
 | The SQLite adapter | `vocatron.engines.library_db` | WAL mode, a connection per thread, the schema version in `user_version`. |
 | The search words | `vocatron.core.library.search` | `search_words` (letters and digits with their marks, as written), `match_expression` (the FTS5 expression, or `None`) and `matches` (the same rule in plain Python with `fold`, for the fake). |
 | The scan | `vocatron.stages.library` | `scan(folder, config, engines, on_progress)` returns a `ScanReport`; `search(...)` scans first when there is no index, then asks it. |
+| The output folder | `vocatron.stages.songs.with_state_folder` | The one function that gives `serve` and `library` their output folder: `<state>/<name>-<id>` (`vocatron.core.names.state_folder_name`) unless `output.folder` is set by the file or `--output` (`model_fields_set` tells), else the configured one. `library_file` and the scan's skip of the output folder follow from `config.output.folder`, so nothing else changes. |
 | The tag rule | `vocatron.stages.songs.read_file` | Reading the tags and working out artist and title; `discover` and the scan both call it. |
 
 ## How a scan runs
 
-1. Walk the music folder, skipping the output folder (where the index lies) and hidden entries.
+1. Walk the music folder, skipping the output folder (where the index lies; it lies inside the music folder only when the host set `output.folder` there) and hidden entries.
 2. `plan_scan` compares the files with the stamps in the index. Files that are gone are removed
    first, so a name they held can be taken again.
 3. The new and changed files are read in path order and written in batches of `BATCH` songs, each

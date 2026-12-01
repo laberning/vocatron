@@ -13,6 +13,7 @@ from vocatron.cli import app as app_module
 from vocatron.cli.app import app, main, overview
 from vocatron.cli.commands import run_make, run_render
 from vocatron.cli.config_file import Overrides
+from vocatron.core.names import state_folder_name
 from vocatron.stages.serve import ServerSetup
 
 
@@ -119,16 +120,19 @@ def test_make_rejects_an_unknown_preset_like_render(world: FakeWorld) -> None:
 
 
 def test_library_scan_runs_the_scan_on_the_real_wiring(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, private_state: Path
 ) -> None:
     (tmp_path / "Queen - Radio Ga Ga.mp3").write_bytes(b"not audio")  # indexed by its name
     assert run(["library", "scan", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "found 1 song: 1 added, 0 changed, 0 removed" in out
-    assert (tmp_path / "karaoke" / "vocatron-library.db").is_file()
+    own = private_state / state_folder_name(tmp_path.resolve())
+    assert (own / "vocatron-library.db").is_file()  # in the state folder, not the music folder
+    assert not (tmp_path / "karaoke").exists()
     assert run(["library", "--help"]) == 0
 
 
+@pytest.mark.usefixtures("private_state")
 def test_library_search_scans_a_new_folder_and_finds_a_song_by_word_beginnings(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -142,7 +146,10 @@ def test_library_search_scans_a_new_folder_and_finds_a_song_by_word_beginnings(
 
 
 def test_serve_runs_the_start_checks_on_the_real_wiring_and_hands_the_setup_to_the_server(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    private_state: Path,
 ) -> None:
     seen: list[ServerSetup] = []
 
@@ -158,4 +165,7 @@ def test_serve_runs_the_start_checks_on_the_real_wiring_and_hands_the_setup_to_t
     assert run(["serve", str(tmp_path), "--config", str(settings)]) == 0
     assert [(s.folder, s.keys) for s in seen] == [(tmp_path.resolve(), ("one", "two"))]
     assert "serving" in capsys.readouterr().out
+    assert seen[0].config.output.folder == str(
+        private_state / state_folder_name(tmp_path.resolve())
+    )
     assert run(["serve", "--help"]) == 0

@@ -1,6 +1,7 @@
 """Stage 1: the lyrics stage on fakes: sidecar, lookup, cleaning, status, approval, language."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -601,3 +602,98 @@ def test_a_line_remembers_whether_it_has_a_singer_mark_of_its_own(world: FakeWor
         (2, False),  # a mark in the middle changes the colour from that word on
     ]
     assert "own_mark" not in lines[0].model_dump_json()  # not written for a line without a mark
+
+
+LOOKUPS = Path("/state/lyrics")  # where a requested song keeps what a lookup found
+
+
+def kept_song(world: FakeWorld) -> Song:
+    """The song of ``AUDIO`` as a request sees it: lookups are kept away from the music folder."""
+    return replace(song_of(world), lookup_dir=LOOKUPS)
+
+
+def run_kept(world: FakeWorld, *, force: bool = False) -> SongStatus:
+    return run_song(kept_song(world), Config(), world.engines, force=force)
+
+
+def test_a_lookup_for_a_requested_song_is_kept_in_its_own_folder_and_nothing_enters_the_music(
+    bare: FakeWorld,
+) -> None:
+    bare.lyrics.records = [record(1), record(2)]
+    status = run_kept(bare)
+    assert status.state == "ok"
+    kept = LOOKUPS / "Artist - Title.txt"
+    assert written(bare, kept) == ENTCHEN
+    assert all(
+        p.is_relative_to(MUSIC / "karaoke") or p.is_relative_to(LOOKUPS) for p in bare.store.writes
+    )
+    assert bare.store.read_text(TXT) is None
+    assert {p.name for p in bare.store.files if p.parent == MUSIC} == {"Artist - Title.mp3"}
+
+
+def test_the_result_is_the_same_whether_the_file_lies_next_to_the_song_or_is_kept(
+    bare: FakeWorld,
+) -> None:
+    bare.lyrics.records = [record(1), record(2)]
+    run(bare)
+    beside = lyrics_of(bare).model_dump(exclude={"fingerprint", "sidecar"})
+    bare.store.delete_folder(MUSIC / "karaoke")
+    del bare.store.files[TXT]
+    run_kept(bare)
+    file = load_lyrics(kept_song(bare), bare.engines)
+    assert file is not None
+    assert file.model_dump(exclude={"fingerprint", "sidecar"}) == beside
+
+
+def test_a_kept_lookup_is_found_again_and_the_service_is_not_asked_again(bare: FakeWorld) -> None:
+    bare.lyrics.records = [record(1), record(2)]
+    first = run_kept(bare)
+    assert bare.lyrics.calls == [("Artist", "Title", 180.0)]
+    second = run_kept(bare, force=True)
+    assert bare.lyrics.calls == [("Artist", "Title", 180.0)]
+    assert second.state == first.state
+    file = load_lyrics(kept_song(bare), bare.engines)
+    assert file is not None
+    assert (file.source, file.sidecar, file.versions_considered) == (
+        "lookup",
+        "Artist - Title.txt",
+        2,
+    )
+
+
+def test_a_file_next_to_the_song_still_beats_a_kept_one(bare: FakeWorld) -> None:
+    bare.store.add(LOOKUPS / "Artist - Title.txt", VOGEL.encode())
+    bare.store.add(TXT, ENTCHEN.encode())
+    run_kept(bare)
+    file = load_lyrics(kept_song(bare), bare.engines)
+    assert file is not None
+    assert [line.text for line in file.lines] == ENTCHEN.splitlines()
+    assert bare.lyrics.calls == []
+
+
+def test_a_kept_file_is_approved_where_it_lies(bare: FakeWorld) -> None:
+    bare.lyrics.records = [record(1)]
+    assert run_kept(bare).state == "review"
+    assert approve(kept_song(bare), bare.engines) is None
+    file = load_lyrics(kept_song(bare), bare.engines)
+    assert file is not None and file.approved
+
+
+def test_a_kept_file_in_a_new_work_folder_is_judged_as_a_file_next_to_the_song_would_be(
+    bare: FakeWorld,
+) -> None:
+    bare.lyrics.records = [record(1), record(2)]
+    run(bare)
+    beside = run(bare, force=True)  # the work folder remembers the run
+    bare.store.delete_folder(MUSIC / "karaoke")
+    forgotten_beside = run(bare)
+    bare.store.delete_folder(MUSIC / "karaoke")
+    del bare.store.files[TXT]
+    run_kept(bare)
+    bare.store.delete_folder(MUSIC / "karaoke")
+    forgotten_kept = run_kept(bare)
+    assert (forgotten_kept.state, forgotten_kept.reasons) == (
+        forgotten_beside.state,
+        forgotten_beside.reasons,
+    )
+    assert beside.state == "ok"

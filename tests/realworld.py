@@ -80,19 +80,30 @@ class DemoFolder:
         stem: The name of the song without the suffix.
         folder: The music folder.
         handover: A fresh folder next to it for the finished tracks (not made).
+        state: A fresh state folder next to it, for what a server keeps (not made): never the
+            state folder of the real user.
     """
 
     audio: str
     stem: str
     folder: Path
     handover: Path
+    state: Path
+
+    def listing(self) -> list[str]:
+        """Return the paths below the music folder with their sizes: what must not change."""
+        return sorted(
+            f"{path.relative_to(self.folder).as_posix()}:{path.stat().st_size}"
+            for path in self.folder.rglob("*")
+        )
 
 
 def demo_folder(name: str) -> DemoFolder:
     """Copy the first demo song and its lyrics file into ``.corpus/demo/<name>-music``.
 
-    The folder and ``<name>-handover`` next to it are made new. The song is downloaded by
-    ``make demo-songs``; the test is skipped when it is not, and fails when its checksum is wrong.
+    The folder, ``<name>-handover`` and ``<name>-state`` next to it are made new. The song is
+    downloaded by ``make demo-songs``; the test is skipped when it is not, and fails when its
+    checksum is wrong.
     """
     song = demo_songs.load_songs(demo_songs.SONG_LIST.read_text("utf-8"))[0]
     audio = corpus_dir().resolve() / "demo" / song.file
@@ -103,11 +114,13 @@ def demo_folder(name: str) -> DemoFolder:
     folder = audio.parent / f"{name}-music"
     handover = audio.parent / f"{name}-handover"
     shutil.rmtree(folder, ignore_errors=True)
+    state = audio.parent / f"{name}-state"
     shutil.rmtree(handover, ignore_errors=True)
+    shutil.rmtree(state, ignore_errors=True)
     folder.mkdir()
     shutil.copy(audio, folder / audio.name)
     shutil.copy(demo_songs.SONG_LIST.parent / f"{song.stem}.txt", folder / f"{song.stem}.txt")
-    return DemoFolder(audio.name, song.stem, folder, handover)
+    return DemoFolder(audio.name, song.stem, folder, handover, state)
 
 
 def chosen_language(variable: str) -> str | None:

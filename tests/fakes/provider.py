@@ -17,6 +17,7 @@ from vocatron.provider.service import Service
 from vocatron.stages.config import Config
 from vocatron.stages.library import library_file, scan
 from vocatron.stages.serve import ServerSetup
+from vocatron.stages.songs import with_state_folder
 
 MUSIC = Path("/music")
 HANDOVER = Path("/media/handover")
@@ -77,12 +78,19 @@ class RecordingHub(Hub):
 class Party:
     """A music folder with songs, scanned, and a ``Service`` on it with its hub and timers."""
 
+    state: Path | None = (
+        None  # set by a subclass: the state folder of a server, as ``serve`` has it
+    )
+
     def __init__(self, world: FakeWorld, *songs: str, **provider: object) -> None:
         self.world = world
         for name in songs or (SONG,):
             if world.store.kind(MUSIC / name) is None:  # a test may have added it with its tags
                 world.add_song(MUSIC / name)
         self.config = Config.model_validate({"provider": {"handover": str(HANDOVER), **provider}})
+        if self.state is not None:  # as ``vocatron serve`` does: the output outside the music
+            state = self.state
+            self.config = with_state_folder(MUSIC, self.config, lambda: state, world.store)
         scan(MUSIC, self.config, world.engines)
         self.setup = ServerSetup(MUSIC, self.config, world.engines, ("alpha-key", "beta-key"))
         self.hub = RecordingHub(world.clock.monotonic)

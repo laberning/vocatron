@@ -30,6 +30,7 @@ from vocatron.engines.protocols import FileStore, LibraryError
 from vocatron.stages.batch import Hooks, Options, make_song, plan_song
 from vocatron.stages.config import Config
 from vocatron.stages.library import library_file
+from vocatron.stages.lyrics import LOOKUP_FOLDER
 from vocatron.stages.progress import NullSink, ProgressSink, SongPlan
 from vocatron.stages.registry import STAGES
 from vocatron.stages.render import song_files
@@ -88,6 +89,9 @@ type Requested = Handed | Failed | Stopped
 def song_of(track: Track, folder: Path, config: Config) -> Song:
     """Return the song of an indexed track, with the name the index gave it.
 
+    Its lyrics from an online lookup are kept in the output folder (``LOOKUP_FOLDER``), never
+    next to the audio file in the music folder.
+
     Args:
         track: The row of the library index.
         folder: The music folder the index belongs to.
@@ -103,6 +107,7 @@ def song_of(track: Track, folder: Path, config: Config) -> Song:
         tag_error=track.tag_error,
         output_dir=output,
         work_dir=output / track.name,
+        lookup_dir=output / LOOKUP_FOLDER,
     )
 
 

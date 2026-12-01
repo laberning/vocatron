@@ -62,7 +62,7 @@ from vocatron.stages.profiles import (
 from vocatron.stages.progress import TIMINGS_FILE, Tracker
 from vocatron.stages.report import stored_row, write_report_text
 from vocatron.stages.serve import ServerSetup, prepare_server
-from vocatron.stages.songs import discover
+from vocatron.stages.songs import discover, output_folder, with_state_folder
 from vocatron.stages.stage import Engines, Song
 
 
@@ -85,6 +85,11 @@ class Edges:
         probe: Reads ffmpeg and the GPU for ``doctor``.
         clone: The folder of the Vocatron clone, where the default model folder lies and the
             learnt speeds are kept.
+        state: Asks for the state folder of Vocatron for this user, where ``vocatron serve``
+            and ``vocatron library`` keep the index and the work of a music folder unless
+            ``output.folder`` says otherwise. Only they ask, and only then, so that no other
+            command depends on the home folder of the user; ``UsageError`` when the system
+            cannot name it.
         stop: Set by the first Ctrl-C: the batch stops after the stage that is running.
         log: Stream the song logs instead of the live display (``--log``).
     """
@@ -95,6 +100,7 @@ class Edges:
     cwd: Path
     probe: SystemProbe
     clone: Path
+    state: Callable[[], Path]
     stop: StopFlag = field(default_factory=StopFlag)
     log: bool = False
 
@@ -604,6 +610,23 @@ def _scan_progress(edges: Edges) -> Progress:
     return progress
 
 
+def _load_for_music(
+    folder: Path, output: str | None, config_file: Path | None, edges: Edges
+) -> Config | int:
+    """Load the configuration of a server or a library command for the music folder ``folder``.
+
+    The output folder lies in the state folder of the user unless the file or ``--output`` sets
+    it (``with_state_folder``), so these commands write nothing into the music folder.
+    """
+    config = _load_or_fail(output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        return with_state_folder(folder, config, edges.state, edges.engines.store)
+    except UsageError as error:  # the system cannot name the state folder of the user
+        return _fail(edges.error_console, [str(error)])
+
+
 def run_library_scan(
     folder: Path, *, output: str | None, config_file: Path | None, edges: Edges
 ) -> int:
@@ -613,7 +636,7 @@ def run_library_scan(
         The exit code: 0 when the scan ran (also when some tags could not be read), 2 on a usage
         or configuration error or an index that cannot be used.
     """
-    config = _load_or_fail(output, config_file, edges)
+    config = _load_for_music(folder, output, config_file, edges)
     if isinstance(config, int):
         return config
     try:
@@ -652,7 +675,7 @@ def run_library_search(
         The exit code: 0 when the search ran (also when nothing matches), 2 on a usage or
         configuration error or an index that cannot be used.
     """
-    config = _load_or_fail(output, config_file, edges)
+    config = _load_for_music(folder, output, config_file, edges)
     if isinstance(config, int):
         return config
     try:
@@ -705,7 +728,7 @@ def run_serve(
             edges.error_console,
             ["vocatron serve needs its libraries (Starlette and uvicorn): " + INSTALL_PROVIDER],
         )
-    config = _load_or_fail(output, config_file, edges)
+    config = _load_for_music(folder, output, config_file, edges)
     if isinstance(config, int):
         return config
     try:
@@ -717,6 +740,7 @@ def run_serve(
     print_line(
         edges.console, f"serving {folder} on http://{setup.host}:{setup.port} (Ctrl-C stops)"
     )
+    print_line(edges.console, f"keeping its index and its work in {output_folder(folder, config)}")
     if not setup.keys:
         print_line(edges.console, "no API key is set: every caller on this machine is accepted")
     warning = icon_warning(setup.host, config.provider.public_url)

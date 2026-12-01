@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +62,8 @@ class Stream:
 
     def __init__(self, port: int) -> None:
         self.connection = http.client.HTTPConnection("127.0.0.1", port, timeout=EVENT_SECONDS)
+        self.connection.connect()
+        self.socket = self.connection.sock  # kept: ``close`` ends the reader through it
         self.connection.request("GET", "/api/song/v0/status", headers=HEADERS)
         self.response = self.connection.getresponse()
         self.events: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -88,11 +90,22 @@ class Stream:
         return seen
 
     def close(self) -> None:
+        """End the stream: the reader sees the end and stops before the connection is closed.
+
+        Closing the connection under a reader that waits in ``readline`` would leave it reading
+        from a closed response (an exception in its thread).
+        """
+        with suppress(OSError):  # the server may have closed it already
+            self.socket.shutdown(socket.SHUT_RDWR)
+        self.thread.join(timeout=STOP_SECONDS)
+        assert not self.thread.is_alive(), "the reader of the status stream did not stop"
         self.connection.close()
 
 
 @contextmanager
-def serving(folder: Path, config: Path, log: Path) -> Iterator[tuple[subprocess.Popen[bytes], int]]:
+def serving(
+    folder: Path, config: Path, log: Path, state: Path
+) -> Iterator[tuple[subprocess.Popen[bytes], int]]:
     port = free_port()
     config.write_text(
         f"provider:\n  port: {port}\n  handover: {folder.parent / 'serve-handover'}\n"
@@ -103,7 +116,12 @@ def serving(folder: Path, config: Path, log: Path) -> Iterator[tuple[subprocess.
         process = subprocess.Popen(
             [sys.executable, "-m", "vocatron", "serve", str(folder), "--config", str(config)],
             cwd=folder.parent,
-            env={**os.environ, "VOCATRON_PROVIDER_KEYS": KEY, "PYTHONUNBUFFERED": "1"},
+            env={
+                **os.environ,
+                "VOCATRON_PROVIDER_KEYS": KEY,
+                "PYTHONUNBUFFERED": "1",
+                "XDG_STATE_HOME": str(state),  # never the state folder of the real user
+            },
             stdout=output,
             stderr=subprocess.STDOUT,
             start_new_session=True,  # one group: the workers and ffmpeg end with the server
@@ -138,7 +156,8 @@ def test_a_fetched_demo_song_is_made_over_http_and_lands_in_the_handover_folder(
     folder, handover = demo.folder, demo.handover
     log = folder.parent / "serve-real.log"
 
-    with serving(folder, folder.parent / "serve.yaml", log) as (process, port):
+    before = demo.listing()
+    with serving(folder, folder.parent / "serve.yaml", log, demo.state) as (process, port):
         item = wait_for_the_song(port, demo.stem.split(" - ")[-1])
         assert item == item_id(demo.audio)
         stream = Stream(port)
@@ -164,9 +183,9 @@ def test_a_fetched_demo_song_is_made_over_http_and_lands_in_the_handover_folder(
         assert track.parent == handover.resolve() or track.parent == handover
         assert track.is_file() and track.stat().st_size > 0
         assert [p.name for p in handover.iterdir()] == [track.name]
-        output = folder / "karaoke"
+        (output,) = (demo.state / "vocatron").iterdir()  # the one state folder of the music folder
         assert all(p.suffix in {".db", ".db-wal", ".db-shm"} for p in output.iterdir())
-        assert (folder / f"{demo.stem}.txt").is_file()  # the lyrics file stays
+        assert demo.listing() == before  # the music folder holds exactly what it held
 
         status, _ = call(port, f"/api/song/v0/items/{item}/fetch", "POST", {"timestamp": 6})
         assert status == 202  # a repeat fetch: the state again, at once, without work

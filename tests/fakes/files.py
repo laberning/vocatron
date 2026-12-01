@@ -62,12 +62,17 @@ class InMemoryFileStore:
         self.deleted_folders: list[Path] = []
         self.links: dict[Path, Path] = {}  # symbolic links to folders: link -> absolute target
         self.unwritable: set[Path] = set()  # ``make_folder`` fails at or below these
+        self.read_only: set[Path] = set()  # every write, move and delete fails at or below these
         self.full: set[Path] = set()  # ``write_text`` fails at or below these: a full disk
         self.phantom_sizes: dict[Path, int] = {}  # big files that need no bytes
         self.mtimes: dict[Path, int] = {}  # modification times in ns; a file without one has 0
 
     def add(self, path: Path, data: bytes = b"audio") -> None:
-        """Put a file in the store (not counted as a write by Vocatron)."""
+        """Put a file in the store (not counted as a write by Vocatron).
+
+        A fake engine writes its outputs this way, so it is refused in a ``read_only`` folder too.
+        """
+        self._refuse_in_read_only(path)
         self.files[path] = data
         self.folders.update(path.parents)
 
@@ -112,7 +117,12 @@ class InMemoryFileStore:
     def write_text(self, path: Path, text: str) -> None:
         self.write_bytes(path, text.encode("utf-8"))
 
+    def _refuse_in_read_only(self, path: Path) -> None:
+        if self.read_only & {path, *path.parents}:
+            raise PermissionError(errno.EROFS, "Read-only file system", str(path))
+
     def write_bytes(self, path: Path, data: bytes) -> None:
+        self._refuse_in_read_only(path)
         if self.full & {path, *path.parents}:
             raise OSError(errno.ENOSPC, "No space left on device", str(path))
         self.writes.append(path)
@@ -134,9 +144,12 @@ class InMemoryFileStore:
         return None if data is None else len(data)
 
     def delete(self, path: Path) -> None:
+        self._refuse_in_read_only(path)
         self.files.pop(path, None)
 
     def move_into_place(self, source: Path, target: Path) -> None:
+        self._refuse_in_read_only(source)
+        self._refuse_in_read_only(target)
         if source not in self.files:
             raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(source))
         if self.full & {target, *target.parents}:
@@ -147,6 +160,7 @@ class InMemoryFileStore:
             self.mtimes[target] = self.mtimes.pop(source)
 
     def delete_folder(self, path: Path) -> None:
+        self._refuse_in_read_only(path)
         self.deleted_folders.append(path)
         for file in [f for f in self.files if f.is_relative_to(path)]:
             del self.files[file]
@@ -168,6 +182,7 @@ class InMemoryFileStore:
         return not self.unwritable & {folder, *folder.parents} and (self.kind(folder) != "file")
 
     def make_folder(self, path: Path) -> None:
+        self._refuse_in_read_only(path)
         if self.unwritable & {path, *path.parents}:
             raise PermissionError(13, "Permission denied", str(path))
         self.folders.add(path)

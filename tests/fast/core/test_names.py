@@ -1,17 +1,21 @@
 """Stage 1: safe names and collision resolution (property tests)."""
 
+import hashlib
+import re
 from pathlib import PurePosixPath
 
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from vocatron.core.names import (
     FORBIDDEN,
+    ID_LENGTH,
     MAX_BYTES,
     RESERVED,
     claim_name,
     resolve_collisions,
     safe_name,
+    state_folder_name,
 )
 
 texts = st.text(max_size=400)
@@ -101,3 +105,38 @@ def test_claiming_names_one_after_the_other_never_clashes_or_changes_a_name(
         taken.add(name.casefold())
         names.append(name)
     assert len({name.casefold() for name in names}) == len(names)
+
+
+paths = st.lists(st.text(min_size=1, max_size=30), min_size=1, max_size=5).map(
+    lambda parts: PurePosixPath("/", *parts)
+)
+
+
+@given(paths)
+def test_the_state_folder_name_is_stable_and_a_safe_name_with_an_id(music: PurePosixPath) -> None:
+    name = state_folder_name(music)
+    assert name == state_folder_name(PurePosixPath(music.as_posix()))
+    stem, _, digest = name.rpartition("-")
+    assert re.fullmatch(f"[0-9a-f]{{{ID_LENGTH}}}", digest)
+    assert stem == safe_name(music.name)
+    assert safe_name(name) == name
+
+
+@given(paths, paths)
+def test_two_different_music_folders_get_different_state_folders(
+    first: PurePosixPath, second: PurePosixPath
+) -> None:
+    assume(first != second)
+    assert state_folder_name(first) != state_folder_name(second)
+
+
+def test_the_same_folder_name_in_two_places_gives_two_names_and_the_name_stays_readable() -> None:
+    one, other = PurePosixPath("/a/Music"), PurePosixPath("/b/Music")
+    assert state_folder_name(one).startswith("Music-")
+    assert state_folder_name(one) != state_folder_name(other)
+    assert state_folder_name(PurePosixPath("/")).startswith("untitled-")
+
+
+def test_the_id_is_the_first_eight_hex_characters_of_the_sha256_of_the_path() -> None:
+    digest = hashlib.sha256(b"/a/Music").hexdigest()
+    assert state_folder_name(PurePosixPath("/a/Music")) == f"Music-{digest[:8]}"

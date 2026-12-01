@@ -189,7 +189,7 @@ collection at once instead of reading every file again.
 
 | Command | Does |
 |---|---|
-| `vocatron library scan <folder>` | Builds or updates the index of the music folder (`--output` and `--config` as for `make`) and prints how many songs it found, added, changed and removed. |
+| `vocatron library scan <folder>` | Builds or updates the index of the music folder (`--output` and `--config` as for `make`, but without them the index lies in your state folder, not in the music folder) and prints how many songs it found, added, changed and removed. |
 | `vocatron library search <folder> <words>` | Prints the songs of the music folder that match the words (artist, title, length), best first; `--limit` (default 50) cuts the list. A folder without an index is scanned first. |
 
 The scan reads the audio files of the folder and of all its subfolders, but not the output folder,
@@ -230,7 +230,10 @@ Queen  Bohemian Rhapsody  5:55
 - The search reads the index as it is; run `library scan` first to see new files. Without an index
   the search scans the folder first. Nothing found prints `no songs match` and exits with 0.
 
-The index lies in the output folder: see [Files and folders](folders.md#the-library-index).
+The index lies in the output folder, which for this command is a folder of its own in your state
+folder unless `output.folder` or `--output` say otherwise: see
+[Files and folders](folders.md#the-library-index) and [What lies where](provider.md#what-lies-where).
+The music folder is only read.
 
 ## serve
 
@@ -244,9 +247,12 @@ vocatron serve ~/Music/party
 | Option | Meaning |
 |---|---|
 | `<folder>` | The music folder. |
-| `--output <folder>` | Output folder, as for `make`. |
+| `--output <folder>` | Output folder, as for `make`; without it (and without `output.folder`) a folder of its own in your state folder. |
 | `--config <file>` | Configuration file; default `vocatron.yaml` in the current folder. |
 
+- It writes nothing into the music folder: the index, the lyrics found online and the work of the
+  songs lie in the output folder, which the command names at the start (see
+  [What lies where](provider.md#what-lies-where)).
 - It needs `provider.handover`, the folder the finished tracks are moved into (see
   [The song provider](provider.md#the-hand-over-folder)), and refuses to start without it or with a
   folder that is not allowed: exit code 2.

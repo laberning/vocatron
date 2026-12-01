@@ -30,6 +30,7 @@ The MIT licence covers Vocatron's code. Model weights keep their own licences, w
 | rich | 15.0 | MIT | console output |
 | tinytag | 2.3 | MIT | reading tags |
 | urllib3 | 2.8 | MIT | lyrics lookup |
+| platformdirs | 4.13 | MIT | where the state folder of the user lies on this system, for `vocatron serve` and `vocatron library` |
 | lingua-language-detector | 2.2 | Apache-2.0 | language detection |
 | pyphen | 0.18 | GPL-2.0+ / LGPL-2.1+ / MPL-1.1, used under **MPL-1.1** | syllables |
 | starlette (extra `provider`) | 1.10 | BSD-3-Clause | the song provider server, `vocatron serve` (ADR-0058) |
