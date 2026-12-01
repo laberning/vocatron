@@ -5,7 +5,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -33,9 +33,14 @@ def schema_filename(model: type[BaseModel]) -> str:
     return f"{schema_name(model)}.v{schema_version(model)}.json"
 
 
+def render_schema(schema: Mapping[str, JsonValue]) -> str:
+    """Return a JSON schema as stable, human-readable text (the form of every schema file)."""
+    return json.dumps(schema, indent=2, sort_keys=True) + "\n"
+
+
 def schema_text(model: type[BaseModel]) -> str:
     """Return the JSON schema of a model as stable, human-readable text."""
-    return json.dumps(model.model_json_schema(), indent=2, sort_keys=True) + "\n"
+    return render_schema(model.model_json_schema())
 
 
 def schema_files(models: Iterable[type[BaseModel]]) -> dict[str, str]:

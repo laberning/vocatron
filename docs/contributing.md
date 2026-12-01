@@ -13,6 +13,9 @@ make setup
 make help
 ```
 
+The development dependency group includes the extra `provider`, so the libraries of the song
+provider server (Starlette and uvicorn) are always there for its tests, as they are in CI.
+
 Everything stays inside the clone: the environment, the tools, the caches and the models. Add
 editor and assistant configuration of your own to `.git/info/exclude` of your clone, not to
 `.gitignore` ([ADR-0001](adr/0001-repository-and-documentation-structure.md)).

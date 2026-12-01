@@ -1,9 +1,9 @@
 # Architecture
 
-Vocatron is split into four layers, and a fifth package for research code. The import rules
-between them are enforced by `import-linter` in `make check`
+Vocatron is split into four layers, an optional layer for the song provider server, and a package
+for research code. The import rules between them are enforced by `import-linter` in `make check`
 ([ADR-0007](../adr/0007-architecture-and-code-quality.md),
-[ADR-0042](../adr/0042-module-map.md)).
+[ADR-0042](../adr/0042-module-map.md), [ADR-0058](../adr/0058-vocatron-is-a-song-provider-for-karaoke-eternal.md)).
 
 ```mermaid
 ---
@@ -12,6 +12,8 @@ config:
 ---
 flowchart TB
     CLI[cli<br/>commands, console] --> ST[stages<br/>frame, stages, orchestration]
+    CLI -.-> PR[provider<br/>HTTP app, optional]
+    PR --> ST
     ST --> CORE([core<br/>pure logic, models])
     ST --> EN[engines<br/>adapters behind protocols]
     EN --> CORE
@@ -24,8 +26,9 @@ flowchart TB
 | `core` | typed models and pure functions for everything that decides, in one folder per topic | standard library, Pydantic, NumPy; never torch, transformers, subprocess, network or file I/O |
 | `lab` | research code that no `vocatron` command runs: the analysis of classic CD+G discs, the evaluation of separation models, the listening test | `core` only, under the same forbidden imports as `core` |
 | `engines` | adapters for models, ffmpeg, lyrics lookup, files and the clock, each behind a protocol | `core`, `lab` (the evaluation worker), the engine libraries (lazy imports) |
+| `provider` | the HTTP application of the song provider and the code that runs it ([The song provider](provider.md)); optional: the libraries are the extra `provider` | `core`, engine protocols (`vocatron.engines.protocols`) only, Starlette and uvicorn (nobody else imports them); never `lab` |
 | `stages` | the frame (`stage`, `batch`, `registry`, `config`, `progress`, `report`), one module per pipeline stage, and the orchestration behind the commands (`songs`, `models`, `profiles`, `doctor`, `bench`) | `core`, engine protocols (`vocatron.engines.protocols`) only |
-| `cli` | commands, configuration, console output | `stages`, `core`, and the engines it wires in; never `lab` |
+| `cli` | commands, configuration, console output | `provider` (inside `serve` only), `stages`, `core`, and the engines it wires in; never `lab` |
 
 - Engines are chosen at the edge (`cli`) and passed in. Every engine protocol has a fake, so the
   whole pipeline runs on fakes in the fast tests.

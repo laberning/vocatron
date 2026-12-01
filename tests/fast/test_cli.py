@@ -13,6 +13,7 @@ from vocatron.cli import app as app_module
 from vocatron.cli.app import app, main, overview
 from vocatron.cli.commands import run_make, run_render
 from vocatron.cli.config_file import Overrides
+from vocatron.stages.serve import ServerSetup
 
 
 def run(argv: list[str]) -> int:
@@ -138,3 +139,20 @@ def test_library_search_scans_a_new_folder_and_finds_a_song_by_word_beginnings(
     assert out[-1] == "Queen  Radio Ga Ga  -"
     assert run(["library", "search", str(tmp_path), "--limit", "5", "zzz"]) == 0
     assert capsys.readouterr().out == "no songs match\n"
+
+
+def test_serve_runs_the_start_checks_on_the_real_wiring_and_hands_the_setup_to_the_server(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[ServerSetup] = []
+
+    def server(setup: ServerSetup) -> int:
+        seen.append(setup)
+        return 0
+
+    monkeypatch.setattr(app_module, "load_server", lambda: server)
+    monkeypatch.setenv("VOCATRON_PROVIDER_KEYS", "one,two")
+    assert run(["serve", str(tmp_path)]) == 0
+    assert [(s.folder, s.keys) for s in seen] == [(tmp_path.resolve(), ("one", "two"))]
+    assert "serving" in capsys.readouterr().out
+    assert run(["serve", "--help"]) == 0

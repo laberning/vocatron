@@ -1,4 +1,6 @@
-"""Export the JSON schemas of all stage files and ``status.json`` to ``schemas/`` (ADR-0006).
+"""Export the JSON schemas of the stage files, ``status.json`` and the wire models to ``schemas/``.
+
+The stage files follow ADR-0006, the wire models of the song provider ADR-0061.
 
 Run with ``make schemas``. A schema change needs a bump of the model's ``schema_version``; the
 fast tests fail when a committed schema differs from its model or is missing.
@@ -11,6 +13,7 @@ stops, writing nothing, when a schema of an existing version would change.
 import sys
 from pathlib import Path
 
+from vocatron.core.provider.wire import wire_schema_files
 from vocatron.core.schemas import (
     MANIFEST_NAME,
     extend_manifest,
@@ -30,7 +33,7 @@ def main() -> int:
     known: dict[str, str] = {}
     if manifest_path.exists():
         known = parse_manifest(manifest_path.read_text(encoding="utf-8"))
-    files = schema_files(schema_models())
+    files = {**schema_files(schema_models()), **wire_schema_files()}
     try:
         digests = extend_manifest(known, files)
     except ValueError as error:

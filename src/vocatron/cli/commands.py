@@ -3,7 +3,7 @@
 ``app.py`` wires in the real ones; the fast tests wire in fakes. Each returns the exit code.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -60,6 +60,7 @@ from vocatron.stages.profiles import (
 )
 from vocatron.stages.progress import TIMINGS_FILE, Tracker
 from vocatron.stages.report import stored_row, write_report_text
+from vocatron.stages.serve import ServerSetup, prepare_server
 from vocatron.stages.songs import discover
 from vocatron.stages.stage import Engines, Song
 
@@ -664,3 +665,51 @@ def run_library_search(
     for line in lines or ["no songs match"]:
         print_line(edges.console, line)
     return 0
+
+
+INSTALL_PROVIDER = "install the part that serves songs with: make setup PROVIDER=1"
+
+Server = Callable[[ServerSetup], int]
+"""Runs a server until it is stopped and returns its exit code (``vocatron.provider.serve.run``)."""
+
+
+def run_serve(
+    folder: Path,
+    *,
+    output: str | None,
+    config_file: Path | None,
+    environ: Mapping[str, str],
+    server: Server | None,
+    edges: Edges,
+) -> int:
+    """Check the start, then serve the songs of a music folder to a party server.
+
+    Args:
+        folder: The music folder.
+        output: Output folder; overrides ``output.folder``.
+        config_file: The configuration file.
+        environ: The environment (``VOCATRON_PROVIDER_KEYS`` holds keys).
+        server: Runs the server, or ``None`` when the extra ``provider`` is not installed.
+        edges: Engines, console and folders.
+
+    Returns:
+        The exit code: 0 after a stop by Ctrl-C, 1 when the server could not start (the port is
+        taken), 2 on a usage or configuration error or when the extra is not installed.
+    """
+    if server is None:
+        return _fail(
+            edges.error_console, ["vocatron serve needs its libraries: " + INSTALL_PROVIDER]
+        )
+    config = _load_or_fail(output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        setup = prepare_server(folder, config, edges.engines, environ)
+    except UsageError as error:
+        return _fail(edges.error_console, [str(error)])
+    print_line(
+        edges.console, f"serving {folder} on http://{setup.host}:{setup.port} (Ctrl-C stops)"
+    )
+    if not setup.keys:
+        print_line(edges.console, "no API key is set: every caller on this machine is accepted")
+    return server(setup)

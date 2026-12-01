@@ -70,6 +70,8 @@ Set up the environment inside the clone.
 environment in `.venv/` with Python 3.14, installs PyTorch and checks ffmpeg. PyTorch comes from
 the CUDA index on Linux with an NVIDIA GPU and from the CPU index otherwise; force the CPU build
 with `make setup TORCH_EXTRA=cpu`. Run it again at any time; it only does what is missing.
+To use Vocatron as a [song provider](provider.md) for a karaoke party server, add the libraries
+of its web server with `make setup PROVIDER=1`.
 
 ## Put the command on your PATH
 

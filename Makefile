@@ -24,6 +24,11 @@ TORCH_EXTRA ?= $(shell if [ "$$(uname -s)" = Linux ] && nvidia-smi -L >/dev/null
 # Make targets that CI must run as a job of the same name (tools/check_ci_targets.py).
 CI_TARGETS := static fast dup docs ci-targets diff-cover licenses tag-check
 
+# The song provider server (vocatron serve, ADR-0058) comes with the extra "provider":
+# make setup PROVIDER=1. The dev dependency group includes it, so a plain clone has it too.
+PROVIDER ?=
+PROVIDER_EXTRA := $(if $(filter 1,$(PROVIDER)),--extra provider)
+
 # Where 'make install' puts the vocatron command (a link into this clone, ADR-0044).
 # Override with: make install BINDIR=/some/folder/on/the/PATH
 BINDIR ?= $(HOME)/.local/bin
@@ -82,7 +87,7 @@ env: ## Install the pinned uv if needed and sync the locked environment (PyTorch
 	  cp $(TMPDIR)/uv-dl/uv-$$triple/uv .tools/bin/uv; \
 	  rm -rf $(TMPDIR)/uv-dl; \
 	fi
-	$(UV) sync --locked --extra $(TORCH_EXTRA)
+	$(UV) sync --locked --extra $(TORCH_EXTRA) $(PROVIDER_EXTRA)
 
 check: ## Stages 0 and 1 plus duplication: static checks, fast tests, jscpd (every gate, then fails if any failed)
 	@rm -rf reports; mkdir -p reports; rc=0; \

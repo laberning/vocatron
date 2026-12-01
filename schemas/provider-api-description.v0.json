@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "VersionList": {
+      "properties": {
+        "versions": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Versions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "versions"
+      ],
+      "title": "VersionList",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "auth": {
+      "$ref": "#/$defs/VersionList"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "types": {
+      "additionalProperties": {
+        "$ref": "#/$defs/VersionList"
+      },
+      "title": "Types",
+      "type": "object"
+    }
+  },
+  "required": [
+    "name",
+    "auth",
+    "types"
+  ],
+  "title": "ApiDescription",
+  "type": "object"
+}

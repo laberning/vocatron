@@ -32,6 +32,8 @@ The MIT licence covers Vocatron's code. Model weights keep their own licences, w
 | urllib3 | 2.8 | MIT | lyrics lookup |
 | lingua-language-detector | 2.2 | Apache-2.0 | language detection |
 | pyphen | 0.18 | GPL-2.0+ / LGPL-2.1+ / MPL-1.1, used under **MPL-1.1** | syllables |
+| starlette (extra `provider`) | 1.10 | BSD-3-Clause | the song provider server, `vocatron serve` (ADR-0058) |
+| uvicorn (extra `provider`) | 0.55 | BSD-3-Clause | runs that server (ADR-0058) |
 
 ### Other packages installed with them
 
@@ -131,10 +133,11 @@ The audio is not part of the repository: `make demo-songs` downloads it into the
 
 ## Development dependencies (not installed for users)
 
-Versions as locked in `uv.lock` on 2026-10-28; none is shipped and `make licenses` does not check them. The `dev` dependency group holds:
+Versions as locked in `uv.lock` on 2026-10-28; none is shipped and `make licenses` does not check them. The `dev` dependency group also includes Vocatron's own extra `provider` (Starlette and uvicorn, listed above), so a development clone always has the song provider server. Besides that it holds:
 
 | Package | Version | Licence | Used for |
 |---|---|---|---|
+| httpx2 | 2.16.0 | BSD-3-Clause | the test client of Starlette (the provider tests) |
 | pytest | 9.2.0 | MIT | tests |
 | pytest-randomly | 5.0.0 | MIT | random test order |
 | pytest-xdist | 3.8.0 | MIT | parallel tests |

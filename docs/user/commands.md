@@ -9,6 +9,8 @@ vocatron make <path>
 vocatron render <path>
 vocatron status <path>
 vocatron library scan <folder>
+vocatron library search <folder> <words>
+vocatron serve <folder>
 vocatron lyrics <path>
 vocatron lyrics show <path>
 vocatron lyrics approve <path>
@@ -230,6 +232,31 @@ Queen  Bohemian Rhapsody  5:55
 
 The index lies in the output folder: see [Files and folders](folders.md#the-library-index).
 
+## serve
+
+Serves the songs of a music folder to a karaoke party server as a song provider; see
+[The song provider](provider.md) for what it is and how to add it to Karaoke Eternal.
+
+```sh
+vocatron serve ~/Music/party
+```
+
+| Option | Meaning |
+|---|---|
+| `<folder>` | The music folder. |
+| `--output <folder>` | Output folder, as for `make`. |
+| `--config <file>` | Configuration file; default `vocatron.yaml` in the current folder. |
+
+- It listens on `provider.host` and `provider.port` and runs until Ctrl-C (or `SIGTERM`), which
+  stops it cleanly with exit code 0.
+- API keys come from `provider.keys` and the environment variable `VOCATRON_PROVIDER_KEYS`
+  (separated by commas). A key with white space stops the start. Without a key the server starts
+  only on a loopback address.
+- It needs the extra `provider` (`make setup PROVIDER=1`); without it the command says how to
+  install it and exits with 2. Exit code 1: the server could not start, for example because the
+  port is taken. Exit code 2: a folder that is not one, a wrong configuration or a key that is not
+  allowed.
+
 ## lyrics
 
 Finds and checks the lyrics of a song or of every song of a folder; see [Lyrics](lyrics.md) for
@@ -297,5 +324,5 @@ something needs fixing, 2 on a configuration error.
 | Code | Meaning |
 |---|---|
 | 0 | Every song is `ok` or `review`. |
-| 1 | At least one song is `failed`, or one was interrupted (also by Ctrl-C), or `status` found one that was interrupted (songs that were not run yet do not count), or `doctor` found something to fix, or a model download failed. |
+| 1 | At least one song is `failed`, or one was interrupted (also by Ctrl-C), or `status` found one that was interrupted (songs that were not run yet do not count), or `doctor` found something to fix, or a model download failed, or the server of `serve` could not start (the port is taken). |
 | 2 | The command was used wrongly (an unknown model name, for example), the configuration is wrong (a message names the file, line and column), or the output folder cannot be created. |

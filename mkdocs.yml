@@ -19,6 +19,7 @@ nav:
           - Looks: user/looks.md
           - The karaoke video: user/video.md
           - CD+G: user/cdg.md
+          - The song provider: user/provider.md
       - How it works:
           - Models: user/models.md
           - Separating the vocals: user/separation.md

@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
-      - run: make env UV=uv TORCH_EXTRA=cpu
+      - run: make env UV=uv TORCH_EXTRA=cpu PROVIDER=1
       - run: make docs UV=uv
       - uses: actions/upload-pages-artifact@v5
         with:

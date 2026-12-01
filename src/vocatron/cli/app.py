@@ -4,6 +4,7 @@ The help text of the application and of every command is taken from the docstrin
 command functions (ADR-0003), so code documentation and user help have one source.
 """
 
+import os
 import sys
 from dataclasses import replace
 from importlib.metadata import version
@@ -16,6 +17,7 @@ from rich.console import Console
 import vocatron
 from vocatron.cli.commands import (
     Edges,
+    Server,
     run_doctor,
     run_library_scan,
     run_library_search,
@@ -29,6 +31,7 @@ from vocatron.cli.commands import (
     run_profiles_check,
     run_profiles_copy,
     run_render,
+    run_serve,
     run_status,
 )
 from vocatron.cli.config_file import Overrides
@@ -297,6 +300,45 @@ def library_search(
         limit,
         output=output,
         config_file=config,
+        edges=real_edges(),
+    )
+
+
+def load_server() -> Server | None:
+    """Return the function that runs the provider server, or ``None`` without its libraries.
+
+    The libraries are the extra ``provider``; they are imported only here, when ``serve`` runs.
+    """
+    try:
+        from vocatron.provider.serve import run  # noqa: PLC0415 - the extra is optional (ADR-0058)
+    except ModuleNotFoundError as error:
+        if error.name in {"starlette", "uvicorn"}:
+            return None
+        raise
+    return run
+
+
+@app.command
+def serve(folder: Path, *, output: Output = None, config: ConfigFile = None) -> int:
+    """Serve the songs of a music folder to a karaoke party server, making each when it is picked.
+
+    Starts the song provider on `provider.host` and `provider.port` and runs until Ctrl-C. It
+    answers a party server that has this address and an API key (`provider.keys` or the
+    environment variable `VOCATRON_PROVIDER_KEYS`) added as a song provider. Without a key it
+    listens on a loopback address only. It needs the libraries of the extra `provider`
+    (`make setup PROVIDER=1`).
+
+    Args:
+        folder: The music folder.
+        output: Output folder; a relative path is relative to the current folder.
+        config: Configuration file; default: vocatron.yaml in the current folder.
+    """
+    return run_serve(
+        folder.resolve(),
+        output=output,
+        config_file=config,
+        environ=os.environ,
+        server=load_server(),
         edges=real_edges(),
     )
 

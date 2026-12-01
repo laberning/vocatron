@@ -15,7 +15,7 @@ from vocatron.core.cdg.file import CdgFile, CdgValues
 from vocatron.core.layout import rules, sample
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.profiles import model as profile
-from vocatron.core.provider import line
+from vocatron.core.provider import line, wire
 from vocatron.core.separation.file import SeparationFile
 from vocatron.core.song import SongInfo
 from vocatron.core.stage_file import Fingerprint
@@ -100,7 +100,18 @@ _ = (
     bench.write_run,
     # The tests of the tools are their users; vulture sees only src and tools.
     profile_pictures.overview_stale,
+    # The wire models are read and written by Pydantic (the HTTP application, the JSON schemas);
+    # the limit of a line is used by the search endpoint and by the tests of the models.
+    wire.MAX_LINE,
+    wire.VersionList.versions,
+    wire.ApiDescription.auth,
+    wire.SearchResult.iconUrl,
+    wire.FetchRequest.timestamp,
+    wire.DownloadState.timestamp,
+    wire.DownloadState.iconUrl,
     # Pydantic calls model validators after validation.
+    wire.ApiDescription._auth_is_reserved,
+    wire.DownloadState._consistent,
     SongStatus.check_current,
     AcousticJob._complete,
     profile.Font._min_below_size,

@@ -115,12 +115,16 @@ See [Synchronising the lyrics](sync.md).
 
 ### Provider
 
-For the songs Vocatron makes on request for a party server. `vocatron make` does not use them: it keeps its track and its work folder.
+For the songs Vocatron makes on request for a party server, and for the server itself (`vocatron serve`, see [The song provider](provider.md)). `vocatron make` does not use them: it keeps its track and its work folder.
 
 | Key | Default | Option | Meaning |
 |---|---|---|---|
 | `provider.handover` | `None` |  | The hand-over folder: a media folder of the party server that holds nothing but finished tracks. A song made on request has its MP4 moved here as `Artist - Title.mp4`, complete or not at all, and its work folder and other outputs are deleted afterwards, so this track is the only copy. A relative path in the file is relative to the folder of the file. It must not be the music folder or the output folder, lie inside one of them or contain one of them, with symbolic links followed; a request is refused otherwise. |
 | `provider.consumer_path` | `None` |  | Where the party server sees the hand-over folder (for example inside a container): the path reported for a track is this folder plus the file name. `None` reports the path as Vocatron sees it. |
+| `provider.host` | `127.0.0.1` |  | The address `vocatron serve` listens on. Without a key it must be a loopback address (`127.0.0.1`, `::1` or `localhost`). |
+| `provider.port` | `8377` |  | The port `vocatron serve` listens on. |
+| `provider.keys` | `[]` |  | The API keys of the party servers, one key each; a key has no white space. The environment variable `VOCATRON_PROVIDER_KEYS` (keys separated by commas) adds more. Without any key every caller is accepted, which is only allowed on a loopback address. A key is never stored or logged. |
+| `provider.public_url` | `None` |  | The address under which a party server and the browsers of the singers reach the server (behind a proxy, or a published container port), for example `http://karaoke.example:8377`. `None` builds it from `host` and `port`. |
 
 ### Look and video
 

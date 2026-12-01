@@ -14,6 +14,7 @@ from vocatron.core.languages import LANGUAGES
 from vocatron.core.models import DEFAULT_VOCALS_MODEL, KARAOKE_MODEL, KARAOKE_MODELS, VOCALS_MODELS
 from vocatron.core.presets import DEFAULT_PRESET, PRESETS, AudioSettings
 from vocatron.core.profiles.model import DEFAULT_PROFILE
+from vocatron.core.provider.serving import DEFAULT_HOST, DEFAULT_PORT
 from vocatron.core.separation.rules import DeviceRequest
 
 
@@ -241,7 +242,7 @@ class BatchSettings(Settings):
 
 
 class ProviderSettings(Settings):
-    """How Vocatron hands songs over to a party server (section ``provider``, ADR-0060).
+    """How Vocatron serves and hands songs over to a party server (section ``provider``).
 
     No stage depends on it. Whether the hand-over folder overlaps the music or output folder is
     checked when a song is requested (``vocatron.stages.request.handover_folder``), because the
@@ -252,10 +253,22 @@ class ProviderSettings(Settings):
             finished tracks; ``None`` until one is set (a request needs it).
         consumer_path: Where the party server sees the hand-over folder (for example in a
             container); ``None`` when it sees it where Vocatron does.
+        host: The address ``vocatron serve`` listens on (ADR-0058).
+        port: The port it listens on.
+        keys: The API keys of the consumers, one key each (ADR-0061); the environment variable
+            ``VOCATRON_PROVIDER_KEYS`` adds more. Empty: no key is asked, and the server listens
+            on a loopback address only.
+        public_url: The address under which the server is reached from outside (behind a proxy
+            or a container port), used to build the address of the icon; ``None``: built from
+            ``host`` and ``port``.
     """
 
     handover: str | None = Field(default=None, min_length=1)
     consumer_path: str | None = Field(default=None, min_length=1)
+    host: str = Field(default=DEFAULT_HOST, min_length=1)
+    port: int = Field(default=DEFAULT_PORT, ge=1, le=65535)
+    keys: list[str] = Field(default_factory=list, repr=False)  # never shown (ADR-0061)
+    public_url: str | None = Field(default=None, pattern=r"^https?://\S+$")
 
 
 def _known_preset(value: str) -> str:

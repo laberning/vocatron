@@ -30,6 +30,8 @@ dependencies = [
 # (see tool.uv.sources), and uv allows that only for packages of the extra.
 cuda = ["torch>=2.14,<2.15", "torchaudio>=2.11,<2.12; sys_platform != 'darwin'"]
 cpu = ["torch>=2.14,<2.15", "torchaudio>=2.11,<2.12; sys_platform != 'darwin'"]
+# The song provider server of "vocatron serve" (ADR-0058); every other command works without it.
+provider = ["starlette>=1.0,<2", "uvicorn>=0.40,<1"]
 
 [project.scripts]
 vocatron = "vocatron.cli.app:main"
@@ -40,6 +42,8 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "vocatron[provider]",  # a development clone always has the song provider server (ADR-0058)
+    "httpx2>=2.16,<3",  # the test client of Starlette (the provider tests)
     "pytest>=9.2,<10",
     "pytest-randomly>=5.0,<6",
     "pytest-xdist>=3.8,<4",
@@ -163,9 +167,12 @@ root_package = "vocatron"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: cli > stages > engines > lab > core"
+name = "Layers: cli > provider > stages > engines > lab > core"
 type = "layers"
-layers = ["vocatron.cli", "vocatron.stages", "vocatron.engines", "vocatron.lab", "vocatron.core"]
+layers = [
+    "vocatron.cli", "vocatron.provider", "vocatron.stages", "vocatron.engines", "vocatron.lab",
+    "vocatron.core",
+]
 
 [[tool.importlinter.contracts]]
 name = "core is pure"
@@ -186,9 +193,9 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "stages and cli do not import lab (no command runs it, ADR-0042)"
+name = "stages, provider and cli do not import lab (no command runs it, ADR-0042, ADR-0058)"
 type = "forbidden"
-source_modules = ["vocatron.stages", "vocatron.cli"]
+source_modules = ["vocatron.stages", "vocatron.provider", "vocatron.cli"]
 forbidden_modules = ["vocatron.lab"]
 
 [[tool.importlinter.contracts]]
@@ -205,6 +212,29 @@ forbidden_modules = ["vocatron.engines"]
 ignore_imports = ["vocatron.stages.** -> vocatron.engines.protocols"]
 # The allowance matches no import until the first stage imports a protocol.
 unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "provider uses engine protocols only (ADR-0058)"
+type = "forbidden"
+source_modules = ["vocatron.provider"]
+forbidden_modules = ["vocatron.engines"]
+# The protocols are allowed, directly or through stages; any other path to engines is not.
+ignore_imports = [
+    "vocatron.provider.** -> vocatron.engines.protocols",
+    "vocatron.stages.** -> vocatron.engines.protocols",
+]
+# The first allowance matches no import until the first module of provider imports a protocol.
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "only provider imports the HTTP server libraries (ADR-0058)"
+type = "forbidden"
+source_modules = [
+    "vocatron.cli", "vocatron.stages", "vocatron.engines", "vocatron.lab", "vocatron.core",
+]
+forbidden_modules = ["starlette", "uvicorn"]
+# The one way in: cli.app imports provider.serve inside the command serve (load_server).
+ignore_imports = ["vocatron.cli.app -> vocatron.provider.serve"]
 
 [[tool.importlinter.contracts]]
 name = "the parents of the GPU workers import no PyTorch (only the worker processes do, ADR-0007)"
