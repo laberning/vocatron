@@ -39,6 +39,7 @@ from vocatron.core.profiles.check import check_profile
 from vocatron.core.profiles.copy import copy_text, default_name, valid_name
 from vocatron.core.profiles.model import BUILTIN_PROFILES, is_name, override_keys
 from vocatron.core.progress import format_length
+from vocatron.core.provider.serving import icon_warning
 from vocatron.core.report import exit_code_of
 from vocatron.core.status import EXIT_FAILED, EXIT_USAGE
 from vocatron.engines.protocols import DownloadError, LibraryError, Progress, SystemProbe
@@ -712,4 +713,7 @@ def run_serve(
     )
     if not setup.keys:
         print_line(edges.console, "no API key is set: every caller on this machine is accepted")
+    warning = icon_warning(setup.host, config.provider.public_url)
+    if warning is not None:
+        print_line(edges.console, f"warning: {warning}")
     return server(setup)

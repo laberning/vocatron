@@ -138,3 +138,30 @@ def test_another_missing_module_is_a_bug_and_is_not_hidden(monkeypatch: pytest.M
     monkeypatch.setitem(sys.modules, "vocatron.core.logo", None)
     with pytest.raises(ModuleNotFoundError):
         cli_app.load_server()
+
+
+def test_a_wildcard_address_without_a_public_url_is_warned_about_and_the_server_starts(
+    world: FakeWorld,
+) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    world.store.add(Path("/work/vocatron.yaml"), b"provider:\n  host: 0.0.0.0\n  keys: [k]\n")
+    streams = Streams(world)
+    server = RecordingServer()
+    assert serve(streams, server) == 0
+    assert len(server.setups) == 1
+    assert "warning" in streams.out.getvalue()
+    assert "provider.public_url" in streams.out.getvalue()
+
+
+def test_a_wildcard_address_with_a_public_url_is_not_warned_about(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3")
+    config = b"provider:\n  host: '::'\n  keys: [k]\n  public_url: http://karaoke.example:8377\n"
+    world.store.add(Path("/work/vocatron.yaml"), config)
+    streams = Streams(world)
+    assert serve(streams, RecordingServer()) == 0
+    assert "warning" not in streams.out.getvalue()
+
+
+def test_a_loopback_address_is_not_warned_about(streams: Streams) -> None:
+    assert serve(streams, RecordingServer()) == 0
+    assert "warning" not in streams.out.getvalue()

@@ -261,6 +261,8 @@ class ProviderSettings(Settings):
         public_url: The address under which the server is reached from outside (behind a proxy
             or a container port), used to build the address of the icon; ``None``: built from
             ``host`` and ``port``.
+        rescan_minutes: Minutes between the scans of the music folder while ``vocatron serve``
+            runs (a scan also runs at the start); 0 scans at the start only.
     """
 
     handover: str | None = Field(default=None, min_length=1)
@@ -269,6 +271,7 @@ class ProviderSettings(Settings):
     port: int = Field(default=DEFAULT_PORT, ge=1, le=65535)
     keys: list[str] = Field(default_factory=list, repr=False)  # never shown (ADR-0061)
     public_url: str | None = Field(default=None, pattern=r"^https?://\S+$")
+    rescan_minutes: int = Field(default=60, ge=0)
 
 
 def _known_preset(value: str) -> str:

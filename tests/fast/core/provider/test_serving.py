@@ -9,6 +9,7 @@ from vocatron.core.provider.serving import (
     PROVIDER_NAME,
     describe,
     icon_url,
+    icon_warning,
     needs_key,
     start_problem,
 )
@@ -84,3 +85,23 @@ def test_a_bad_key_is_refused_without_naming_it() -> None:
     assert problem is not None
     assert "has space" not in problem
     assert start_problem("127.0.0.1", ("",)) is not None
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "[::]"])
+def test_a_wildcard_address_without_a_public_address_is_warned_about(host: str) -> None:
+    warning = icon_warning(host, None)
+    assert warning is not None
+    assert "provider.public_url" in warning
+    assert warning == (
+        f"the server listens on {host}, so the icon address built from it cannot be reached by "
+        "a browser: set provider.public_url to the address the party server reaches it under"
+    )
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "::1", "localhost", "192.168.1.20", "karaoke.lan"])
+def test_a_named_address_needs_no_warning(host: str) -> None:
+    assert icon_warning(host, None) is None
+
+
+def test_a_public_address_silences_the_warning() -> None:
+    assert icon_warning("0.0.0.0", "http://karaoke.example:8377") is None

@@ -174,5 +174,20 @@ def search(
         raise UsageError(f"{folder} is not a folder")
     file = library_file(folder, config)
     scanned = None if engines.library.exists(file) else scan(folder, config, engines, on_progress)
+    return SearchResult(search_indexed(folder, config, engines, query, limit), scanned)
+
+
+def search_indexed(
+    folder: Path, config: Config, engines: Engines, query: str, limit: int
+) -> tuple[Track, ...]:
+    """Find the songs that are indexed so far; never scan.
+
+    The server fills the index in the background, so a search must not wait for a scan: a folder
+    without an index yet has no songs to find. The arguments and errors are those of ``search``,
+    but for the progress callback and the usage error (the folder is not looked at).
+    """
+    file = library_file(folder, config)
+    if not engines.library.exists(file):
+        return ()
     with closing(engines.library.open(file)) as index:
-        return SearchResult(tuple(index.search(query, limit)), scanned)
+        return tuple(index.search(query, limit))

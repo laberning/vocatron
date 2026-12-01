@@ -179,3 +179,14 @@ def test_songs_go_into_the_index_in_batches_and_the_progress_is_reported(
     scan(MUSIC, Config(), world.engines, lambda done, total: seen.append((done, total)))
     assert world.library.indexes[0].applied == [(2, 0), (2, 0), (1, 0)]
     assert seen == [(n, 5) for n in range(1, 6)]
+
+
+def test_a_search_of_what_is_indexed_never_scans(world: FakeWorld) -> None:
+    world.add_song(MUSIC / "a.mp3", Tags("Invented Band", "First", 10.0))
+    config, engines = Config(), world.engines
+    assert library.search_indexed(MUSIC, config, engines, "first", 5) == ()
+    assert not engines.library.exists(DB)  # no index was made for a search
+    assert world.tags.reads == []
+    scan(MUSIC, config, engines)
+    found = library.search_indexed(MUSIC, config, engines, "first", 5)
+    assert [t.title for t in found] == ["First"]

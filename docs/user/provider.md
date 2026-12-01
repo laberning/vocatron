@@ -6,9 +6,9 @@ singer can pick any of them. The command `vocatron serve` runs the small web ser
 the provider API of Karaoke Eternal. The contract is described for developers in
 [The song provider](../dev/provider.md).
 
-> This version answers the first part of the API: the party server can add Vocatron as a provider
-> and sees it as connected, and only a server with the right key may call it. Searching the music
-> folder and making a song when it is picked come with the next versions.
+> This version answers discovery, the key check and the search: a singer's search on the party
+> server also searches the music folder. Making a song when it is picked comes with the next
+> version.
 
 ## Install the part
 
@@ -70,12 +70,34 @@ Behind a proxy or a published container port, set `provider.public_url` to the a
 reaches the server under, for example `https://karaoke.example/vocatron`: the icon of the
 provider, which the browsers of the singers load without a key, is built from it.
 
+## How songs appear
+
+The server keeps an index of the music folder (the file `vocatron-library.db` in the output
+folder, see [Folders](folders.md)). It scans the folder in the background when it starts and
+again every `provider.rescan_minutes` (60 by default, `0` scans at the start only), so new files
+turn up without a restart. The scan never holds up a request: a search answers from what is
+indexed so far: a long first scan writes the songs it has read in steps of 500, and each step
+can be found at once. A scan that fails is logged and tried again at the next interval;
+the server keeps running.
+
+A search finds the songs whose artist or title begins with every word of the query, without
+regard to case and accents. Each result carries the artist, the title, the length when the file
+says it, the source `Vocatron` and the icon. At most 50 results are sent.
+
+A song appears whether or not it has lyrics. One without lyrics fails when a singer picks it.
+
+The icon is a link that the browsers of the singers load. It is built from `provider.public_url`,
+else from the address the server listens on. On `0.0.0.0` or `::` that address is not one a
+browser can open, so `vocatron serve` warns at the start and names the setting; set
+`provider.public_url` to the address the party server and the singers reach it under.
+
 ## What the server answers
 
 | Request | Answer |
 |---|---|
 | `GET /api` and `GET /api/` | Without a key: the name `Vocatron`, auth version 0, and the type `song` version 0, as JSON. |
 | `GET /api/auth/v0` | `204` for a valid key, else `401`. |
+| `POST /api/song/v0/search` | The body is a JSON object with a `query`. The answer is `application/x-ndjson`: lines of JSON arrays of results, none over 64 KiB, at most 50 results in all. `400` as plain text for a body without a usable `query`; `401` without a valid key. |
 | Any other path under `/api` | A valid key is needed first (`401` otherwise); then the answer of that path. |
 | `GET /icon.svg` | The Vocatron mark, without a key. |
 

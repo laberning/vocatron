@@ -66,3 +66,21 @@ def start_problem(host: str, keys: tuple[str, ...]) -> str | None:
             "set provider.keys or VOCATRON_PROVIDER_KEYS, or listen on 127.0.0.1"
         )
     return None
+
+
+WILDCARD_HOSTS = frozenset({"0.0.0.0", "::", "[::]"})
+"""The addresses that mean "every interface": no browser can open them."""
+
+
+def icon_warning(host: str, public_url: str | None) -> str | None:
+    """Say why the icon cannot be reached by a browser, or ``None`` when it can.
+
+    The icon address is built from where the server listens unless ``provider.public_url`` is
+    set; a wildcard address is not an address a singer's browser can open.
+    """
+    if public_url or host not in WILDCARD_HOSTS:
+        return None
+    return (
+        f"the server listens on {host}, so the icon address built from it cannot be reached by "
+        "a browser: set provider.public_url to the address the party server reaches it under"
+    )

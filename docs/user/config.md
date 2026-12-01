@@ -125,6 +125,7 @@ For the songs Vocatron makes on request for a party server, and for the server i
 | `provider.port` | `8377` |  | The port `vocatron serve` listens on. |
 | `provider.keys` | `[]` |  | The API keys of the party servers, one key each; a key has no white space. The environment variable `VOCATRON_PROVIDER_KEYS` (keys separated by commas) adds more. Without any key every caller is accepted, which is only allowed on a loopback address. A key is never stored or logged. |
 | `provider.public_url` | `None` |  | The address under which a party server and the browsers of the singers reach the server (behind a proxy, or a published container port), for example `http://karaoke.example:8377`. `None` builds it from `host` and `port`. |
+| `provider.rescan_minutes` | `60` |  | Minutes between two scans of the music folder while `vocatron serve` runs; a scan also runs when it starts. `0` scans at the start only. The scan runs beside the requests and never holds one up: a search answers from what is indexed so far. A scan that fails is logged and tried again at the next interval. |
 
 ### Look and video
 
