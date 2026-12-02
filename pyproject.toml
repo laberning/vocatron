@@ -297,6 +297,8 @@ addopts = [
     "--disable-socket",
     "--import-mode=importlib",
 ]
+# An exception that ends a thread is an error of the test, not a line in the warnings summary.
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 markers = [
     "slow: stage 2, real engines and the local corpus",
     "gpu: a stage 2 test that needs an NVIDIA GPU (make slow-cpu leaves it out)",

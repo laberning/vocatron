@@ -43,7 +43,7 @@ Option 2.
 
 ### Test discipline
 
-pytest 9 in strict mode with pytest-randomly (random order), pytest-xdist (parallel), pytest-timeout (per test) and pytest-socket (network blocked in stages 0 and 1). Coverage with branch coverage; minimum per layer on the fast stage: **`core` 95 %, `stages` 90 %, `cli` 80 %, `engines` 60 %** (engines are mostly exercised in stage 2). diff-cover checks the lines a change touches.
+pytest 9 in strict mode with pytest-randomly (random order), pytest-xdist (parallel), pytest-timeout (per test) and pytest-socket (network blocked in stages 0 and 1). A thread that dies with an exception fails a test, on every stage. Coverage with branch coverage; minimum per layer on the fast stage: **`core` 95 %, `stages` 90 %, `cli` 80 %, `engines` 60 %** (engines are mostly exercised in stage 2). diff-cover checks the lines a change touches.
 
 ### Local song corpus
 
