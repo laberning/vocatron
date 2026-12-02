@@ -6,7 +6,7 @@ by ``make demo-songs`` into ``.corpus/demo/``; the lyrics file of each is in ``t
 copied next to the song and never opened here. The language is detected, not set. The test runs the
 whole pipeline on the GPU, then compares the start of every word with
 ``golden/demo/<code>/words.json`` (median error at most 100 ms, no word more than 1 s off) and five
-frames, drawn by libass at fixed seconds, with the golden PNGs next to it. The references are made
+frames, drawn by libass at stored seconds, with the golden PNGs next to it. The references are made
 by ``make demo-accept`` (``VOCATRON_DEMO_ACCEPT=1``; ``LANGUAGE=de`` for the German song, default
 English) and committed only after the video has been watched. Skipped with a reason without a GPU,
 without the downloaded song, or while there are no references of that language. The tests report

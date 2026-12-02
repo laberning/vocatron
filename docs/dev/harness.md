@@ -84,9 +84,10 @@ lyrics are real song lyrics: agents and tests never print them.
 `tests/slow/test_demo_real.py` runs `vocatron make` on each demo song, in its own folder
 (`.corpus/demo/make-<code>`), with its lyrics file on the GPU and compares the start of every
 word with `tests/slow/golden/demo/<code>/words.json` (median error at most 100 ms, no word more
-than 1 s off) and five frames at fixed seconds with the golden PNGs in the same folder. A song
-is skipped with a reason without a GPU, without the downloaded song, or while its references do
-not exist. `make demo-accept` runs "My Favorite Regret" and writes its references; `make demo-accept
+than 1 s off) and five frames at stored seconds with the golden PNGs in the same folder: the
+title screen once it stands complete, with the title and the artist, and four moments inside
+lines. A song is skipped with a reason without a GPU, without the downloaded song, or while its
+references do not exist. `make demo-accept` runs "My Favorite Regret" and writes its references; `make demo-accept
 LANGUAGE=de` does the same for the German song. They are committed only after the video
 has been watched. Anyone with a clone and a GPU can run it with `make demo-songs slow`, without
 the private corpus.

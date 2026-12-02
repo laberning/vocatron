@@ -14,7 +14,7 @@ from vocatron.core.scene import Scene
 
 MEDIAN_LIMIT = 0.1  # seconds: median error of the word starts
 WORST_LIMIT = 1.0  # seconds: no word may be further off than this
-TITLE_SECONDS = 1.0
+TITLE_SECONDS = 1.0  # the title frame of a song without a title screen
 INTO_LINE = 0.5  # seconds after a line starts to sing: the sweep is under way
 FIRST_LINE = "first-line"
 LINE_SHARES = (("quarter-line", 1, 4), ("middle-line", 1, 2), ("late-line", 3, 4))
@@ -97,10 +97,30 @@ def verdict(errors: Errors) -> str | None:
     return None
 
 
+def title_moment(scene: Scene) -> float:
+    """Choose the second of the title frame: the title screen stands complete.
+
+    That is the middle between the end of its build-up (its start for a screen without one) and
+    the start of its fade-out, so the frame shows the title and the artist and not a wordmark
+    that is still being drawn. A screen that fades out before it stands complete is shown in its
+    middle; a song without a title screen gets ``TITLE_SECONDS``.
+    """
+    cards = scene.cards("title")
+    if not cards:
+        return TITLE_SECONDS
+    card = cards[0]
+    build = card.mark.build if card.mark is not None else None
+    complete = max(card.start, build.wipe.end) if build is not None else card.start
+    leaving = card.end - card.fade_out
+    if leaving <= complete:
+        return (card.start + card.end) / 2
+    return (complete + leaving) / 2
+
+
 def frame_moments(scene: Scene) -> dict[str, float]:
     """Choose the five seconds of the golden frames: the title and four moments in lines."""
     lines = scene.lines()
-    chosen = {"title": TITLE_SECONDS, FIRST_LINE: lines[0].sing_start + INTO_LINE}
+    chosen = {"title": title_moment(scene), FIRST_LINE: lines[0].sing_start + INTO_LINE}
     for name, numerator, denominator in LINE_SHARES:
         line = lines[len(lines) * numerator // denominator]
         chosen[name] = line.sing_start + INTO_LINE
