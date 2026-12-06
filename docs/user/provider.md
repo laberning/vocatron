@@ -177,36 +177,49 @@ song that is gone from the music folder is answered with "not found".
 
 ### What the server logs
 
-The console of `vocatron serve` shows the songs it makes, as `vocatron make` does without a
-terminal: a line when a song starts, with the expected time, a line for each stage, and a line
-for what became of it. While a stage works, a line every 30 seconds says how far the whole song
-is and how long it still needs. The lines come with the progress the stages report (separation,
-alignment and render report it as they go); a stage that reports none gets no line of its own,
-and a line that is due then comes when the next stage starts.
+The console of `vocatron serve` shows the songs it makes: a line when a song starts, with the
+expected time, a line for each step of the work, and a line for what became of it. While a step
+works, a line every 30 seconds says how far the whole song is and how long it still needs. The
+lines come with the progress the steps report (separating, timing the words and making the video
+report it as they go); a step that reports none gets no such line of its own, and a line that is
+due then comes when the next step starts.
 
 ```text
 INFO:     making Artist - Title (about 3m 50s)
-INFO:       probe: ran in 0s
-INFO:       lyrics: ran in 1s
-INFO:       separation: 13 %, about 3m 20s left
-INFO:       separation: 26 %, about 2m 50s left
-INFO:       separation: ran in 1m 12s
-INFO:       tempo: ran in 3s
-INFO:       alignment: 39 %, about 2m 20s left
-INFO:       alignment: 52 %, about 1m 50s left
-INFO:       alignment: ran in 50s
-INFO:       syllables: ran in 0s
-INFO:       layout: ran in 1s
-INFO:       render: 65 %, about 1m 20s left
-INFO:       render: 78 %, about 50s left
-INFO:       render: 91 %, about 20s left
-INFO:       render: ran in 1m 40s
-INFO:       cdg: ran in 0s
+INFO:       reading the song file: done in 0s
+INFO:       getting the lyrics: done in 1s
+INFO:       separating the singing from the music: 13 % of the song done, about 3m 20s left
+INFO:       separating the singing from the music: 26 % of the song done, about 2m 50s left
+INFO:       separating the singing from the music: done in 1m 12s
+INFO:       finding the tempo: done in 3s
+INFO:       timing the words to the singing: 39 % of the song done, about 2m 20s left
+INFO:       timing the words to the singing: 52 % of the song done, about 1m 50s left
+INFO:       timing the words to the singing: done in 50s
+INFO:       splitting the words into syllables: done in 0s
+INFO:       arranging the lines on the screen: done in 1s
+INFO:       making the video: 65 % of the song done, about 1m 20s left
+INFO:       making the video: 78 % of the song done, about 50s left
+INFO:       making the video: 91 % of the song done, about 20s left
+INFO:       making the video: done in 1m 40s
 INFO:     made Artist - Title in 3m 49s
 ```
 
-A stage whose result is still current from an earlier run (a song that was stopped and is asked
-for again) shows `skipped`. A song that fails ends with `failed Artist - Title after 12s:
+The steps are the stages of `vocatron make`, named by what they do:
+
+| Step in the log | Stage |
+|---|---|
+| reading the song file | `probe` |
+| getting the lyrics | `lyrics` |
+| separating the singing from the music | `separation` |
+| finding the tempo | `tempo` |
+| timing the words to the singing | `alignment` |
+| splitting the words into syllables | `syllables` |
+| arranging the lines on the screen | `layout` |
+| making the video | `render` |
+| making the CD+G files | `cdg` (only logged when `outputs` contains `cdg`) |
+
+A step whose result is still current from an earlier run (a song that was stopped and is asked
+for again) shows `already done`. A song that fails ends with `failed Artist - Title after 12s:
 <reason>`, the same reason the party server is told; one that was cancelled or stopped with
 `stopped Artist - Title after 40s`. The expected time is left out when the server does not know
 it yet. Searches, status streams and a request for a song whose track is already in the

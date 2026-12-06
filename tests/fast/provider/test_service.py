@@ -33,6 +33,7 @@ from fakes.provider import (
 from fakes.songs import FakeWorld
 from vocatron.core.library.track import item_id
 from vocatron.core.provider.downloads import Download
+from vocatron.core.provider.song_log import WORK
 from vocatron.core.provider.wire import FetchRequest
 from vocatron.core.song import Tags
 from vocatron.engines.protocols import LibraryError, SeparationRequest
@@ -40,6 +41,9 @@ from vocatron.provider import service
 from vocatron.stages.registry import STAGES
 
 TRACK = str(HANDOVER / "Artist - Title.mp4")
+
+
+SUNG = WORK["separation"]
 
 
 def canceller(party: Party, consumer: str) -> Callable[[object], None]:
@@ -212,9 +216,10 @@ def test_a_song_that_is_made_is_logged_with_its_start_its_stages_and_its_end(
     assert party.log == []  # a request alone is not logged
     assert work(party)
     assert party.log[0].startswith("making Artist - Title (about ")
-    stages = party.log[1:-1]
-    assert [line.split(": ")[0].strip() for line in stages] == [s.name for s in STAGES]
-    assert all(": ran in " in line for line in stages)
+    steps = party.log[1:-1]
+    made = [stage.name for stage in STAGES if stage.name != "cdg"]  # no CD+G is made: no line
+    assert [line.split(": ")[0] for line in steps] == [f"  {WORK[name]}" for name in made]
+    assert all(": done in " in line for line in steps)
     assert party.log[-1].startswith("made Artist - Title in ")
     assert party.troubles == []  # every line is the story of the song
     logged = len(party.log)
@@ -222,6 +227,28 @@ def test_a_song_that_is_made_is_logged_with_its_start_its_stages_and_its_end(
     assert work(party)
     assert party.hub.states(BETA)[-1] == "complete"
     assert len(party.log) == logged  # so nothing was made and nothing is logged
+
+
+def test_every_stage_has_its_words_for_the_log() -> None:
+    assert list(WORK) == [stage.name for stage in STAGES]
+
+
+def test_the_step_that_makes_cd_g_is_logged_when_cd_g_is_made(world: FakeWorld) -> None:
+    class WithCdg(Party):
+        outputs = ("mp4", "cdg")
+
+    party = WithCdg(world)
+    world.renderer.during = lambda _request: world.clock.wait(40)  # a line is due after it
+    fetch(party)
+    assert work(party)
+    assert party.log[-2].startswith("  making the CD+G files: done in ")
+    assert party.troubles == []
+    plain = Party(FakeWorld())
+    plain.world.renderer.during = lambda _request: plain.world.clock.wait(40)
+    fetch(plain)
+    assert work(plain)
+    assert not [line for line in plain.log if "CD+G" in line]  # also no progress line for it
+    assert plain.log[-2].startswith("  making the video: done in ")
 
 
 def test_a_stage_that_takes_long_logs_how_far_the_song_is_every_thirty_seconds(
@@ -232,13 +259,13 @@ def test_a_stage_that_takes_long_logs_how_far_the_song_is_every_thirty_seconds(
     world.renderer.during = lambda _request: world.clock.wait(20)  # 20 s after it: none
     fetch(party)
     assert work(party)
-    progress = [line for line in party.log if " %, about " in line]
+    progress = [line for line in party.log if " % of the song done, about " in line]
     assert len(progress) == 1
     # After its 40 s the fake separator reports only that it is through, which is not logged
     # (its own line follows), so the line that is due comes with the next stage that works.
-    assert progress[0].startswith("  tempo: ") and progress[0].endswith(" left")
+    assert progress[0].startswith("  finding the tempo: ") and progress[0].endswith(" left")
     assert 0 < int(progress[0].split(": ")[1].split(" %")[0]) < 100
-    assert party.log.index(progress[0]) == party.log.index("  separation: ran in 40s") + 1
+    assert party.log.index(progress[0]) == party.log.index(f"  {SUNG}: done in 40s") + 1
     assert party.troubles == []
 
 
@@ -258,12 +285,12 @@ def test_a_stage_that_reports_progress_while_it_works_logs_it_thirty_seconds_apa
     world.separator.during = separate
     fetch(party)
     assert work(party)
-    progress = [line for line in party.log if " %, about " in line]
+    progress = [line for line in party.log if " % of the song done, about " in line]
     assert len(progress) == 2
-    assert all(line.startswith("  separation: ") for line in progress)
+    assert all(line.startswith(f"  {SUNG}: ") for line in progress)
     first, second = (int(line.split(": ")[1].split(" %")[0]) for line in progress)
     assert 0 < first < second < 100
-    assert party.log.index(progress[1]) + 1 == party.log.index("  separation: ran in 1m 01s")
+    assert party.log.index(progress[1]) + 1 == party.log.index(f"  {SUNG}: done in 1m 01s")
     assert party.troubles == []
 
 
@@ -272,7 +299,7 @@ def test_a_song_whose_stages_are_quick_logs_no_progress_line(world: FakeWorld) -
     world.separator.during = lambda _request: world.clock.wait(29)
     fetch(party)
     assert work(party)
-    assert not [line for line in party.log if " %, about " in line]
+    assert not [line for line in party.log if " % of the song done, about " in line]
 
 
 def test_a_song_that_fails_or_is_stopped_is_logged_with_its_end(world: FakeWorld) -> None:
@@ -311,8 +338,10 @@ def test_a_song_that_is_asked_for_again_after_a_stop_logs_the_stages_it_skips(
     assert work(party)
     again = party.log[first:]
     assert again[0].startswith("making Artist - Title")
-    assert again[1:4] == ["  probe: skipped", "  lyrics: skipped", "  separation: skipped"]
-    assert all(": ran in " in line for line in again[4:-1])
+    assert again[1:4] == [
+        f"  {WORK[name]}: already done" for name in ("probe", "lyrics", "separation")
+    ]
+    assert all(": done in " in line for line in again[4:-1])
     assert again[-1].startswith("made Artist - Title in ")
     assert party.troubles == []
 

@@ -54,13 +54,14 @@ from vocatron.core.provider.song_log import (
     making_line,
     progress_due,
     progress_line,
+    step_line,
 )
 from vocatron.core.provider.wire import FetchRequest
-from vocatron.core.report import stage_line
 from vocatron.core.status import StageOutcome
 from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub, Subscription
 from vocatron.stages.batch import Hooks, StopFlag
+from vocatron.stages.cdg import CDG_STAGE, makes_cdg
 from vocatron.stages.library import library_file, refresh_track
 from vocatron.stages.progress import NullSink, load_timings
 from vocatron.stages.request import (
@@ -111,13 +112,20 @@ class _SongLog(NullSink):
     line is written, under a lock of the log's own (it guards nothing else and the log takes no
     other lock): the lines come out in the order of the events. A progress line is written when
     ``progress_due`` says so, counted from the start and from each progress line, and not for a
-    stage that says it is through (its own line follows).
+    stage that says it is through (its own line follows). The stages in ``silent`` get no line:
+    they are part of every run but make nothing in this one.
     """
 
     def __init__(
-        self, log: Callable[[str], None], name: str, expected: float, now: Callable[[], float]
+        self,
+        log: Callable[[str], None],
+        name: str,
+        expected: float,
+        now: Callable[[], float],
+        silent: frozenset[str] = frozenset(),
     ) -> None:
         self._log = log
+        self._silent = silent
         self._start = making_line(name, expected)
         self._now = now
         self._lock = threading.Lock()
@@ -129,7 +137,7 @@ class _SongLog(NullSink):
     @override
     def stage_started(self, stage: str) -> None:
         with self._lock:
-            self._stage, self._ending = stage, False
+            self._stage, self._ending = (None if stage in self._silent else stage), False
             if not self.started:
                 self.started = True
                 self._last = self._now()
@@ -146,7 +154,8 @@ class _SongLog(NullSink):
     ) -> None:
         with self._lock:
             self._stage = None
-            self._log(stage_line(stage, outcome, seconds))
+            if stage not in self._silent:
+                self._log(step_line(stage, outcome.action, seconds))
 
     def progress(self, progress: SongProgress) -> None:
         """Log how far the song is when a line is due and a stage is working."""
@@ -506,7 +515,8 @@ class Service:
         A song that is complete without any stage (its track was already there) is not logged.
         """
         started = self._now()
-        sink = _SongLog(self._log, track.name, expected, self._now)
+        silent = frozenset() if makes_cdg(self._setup.config) else frozenset({CDG_STAGE})
+        sink = _SongLog(self._log, track.name, expected, self._now, silent)
         result = self._make(track, stop, sink)
         if sink.started or not isinstance(result, Finished):
             self._log(end_line(track.name, result, self._now() - started))

@@ -385,8 +385,6 @@ def report_text(rows: Sequence[SummaryRow], seconds: float, date: str) -> str:
 def stage_line(stage: str, outcome: StageOutcome, seconds: float) -> str:
     """Return the plain line of a finished stage: ``  separation: ran in 1m 12s``.
 
-    One rule for the console of a batch and the log of the provider server.
-
     Args:
         stage: Name of the stage.
         outcome: What happened to it.

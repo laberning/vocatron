@@ -5,20 +5,19 @@ import re
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
-from typing import get_args, override
+from typing import override
 
 from fakes.songs import FakeWorld
 from vocatron.core.library.track import item_id
 from vocatron.core.provider.auth import consumer_id
 from vocatron.core.provider.downloads import Download
+from vocatron.core.provider.song_log import ENDED, WORK
 from vocatron.core.provider.wire import FetchRequest
-from vocatron.core.status import Action
 from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub
 from vocatron.provider.service import Service
 from vocatron.stages.config import Config
 from vocatron.stages.library import library_file, scan
-from vocatron.stages.registry import STAGES
 from vocatron.stages.serve import ServerSetup
 from vocatron.stages.songs import with_state_folder
 
@@ -79,12 +78,12 @@ class RecordingHub(Hub):
 
 
 _TIME = r"(\d+s|\d+m \d\ds|\d+h \d\dm)"  # what ``format_duration`` writes
-_STAGE = "|".join(re.escape(stage.name) for stage in STAGES)
-_ACTION = "|".join(get_args(Action))
+_WORK = "|".join(re.escape(work) for work in WORK.values())
+_ENDED = "|".join(ENDED.values())
 SONG_LINE = re.compile(
     rf"making .+?( \(about {_TIME}\))?"
-    rf"|  ({_STAGE}): ({_ACTION})( in {_TIME})?"
-    rf"|  ({_STAGE}): \d+ %, about {_TIME} left"
+    rf"|  ({_WORK}): (already done|({_ENDED}) {_TIME})"
+    rf"|  ({_WORK}): \d+ % of the song done, about {_TIME} left"
     rf"|made .+ in {_TIME}"
     rf"|failed .+ after {_TIME}: .+"
     rf"|stopped .+ after {_TIME}",
@@ -92,9 +91,9 @@ SONG_LINE = re.compile(
 )
 """The whole of each line the service logs for a song it makes (``core.provider.song_log``).
 
-Each pattern takes a complete line, with the real stage names and actions and the time as
-``format_duration`` writes it, so a line of trouble passes as the story of a song only if it has
-the very shape of one.
+Each pattern takes a complete line, with the words for the real stages and their ends and the
+time as ``format_duration`` writes it, so a line of trouble passes as the story of a song only if
+it has the very shape of one.
 """
 
 
@@ -104,13 +103,17 @@ class Party:
     state: Path | None = (
         None  # set by a subclass: the state folder of a server, as ``serve`` has it
     )
+    outputs: tuple[str, ...] | None = None  # set by a subclass: what a run makes, else the default
 
     def __init__(self, world: FakeWorld, *songs: str, **provider: object) -> None:
         self.world = world
         for name in songs or (SONG,):
             if world.store.kind(MUSIC / name) is None:  # a test may have added it with its tags
                 world.add_song(MUSIC / name)
-        self.config = Config.model_validate({"provider": {"handover": str(HANDOVER), **provider}})
+        settings: dict[str, object] = {"provider": {"handover": str(HANDOVER), **provider}}
+        if self.outputs is not None:
+            settings["outputs"] = list(self.outputs)
+        self.config = Config.model_validate(settings)
         if self.state is not None:  # as ``vocatron serve`` does: the output outside the music
             state = self.state
             self.config = with_state_folder(MUSIC, self.config, lambda: state, world.store)
