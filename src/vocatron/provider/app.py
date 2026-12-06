@@ -11,7 +11,7 @@ the service and the hub give it.
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from pydantic import ValidationError
@@ -241,7 +241,7 @@ def create_app(
     worker = Worker(service, write)
 
     @asynccontextmanager
-    async def lifespan(app: Starlette) -> AsyncIterator[None]:
+    async def lifespan(app: Starlette) -> AsyncGenerator[None]:
         """Run the scan and the worker while the server runs; stop both within a bounded time."""
         del app
         runtime.start()

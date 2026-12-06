@@ -25,6 +25,7 @@ from fakes.provider import (
     OTHER_ID,
     SONG_ID,
     Party,
+    first_doing,
 )
 from fakes.songs import FakeWorld
 from vocatron.core.provider.downloads import Download
@@ -221,16 +222,14 @@ def test_a_download_of_an_item_that_is_gone_can_still_be_canceled(world: FakeWor
 # ---- status: the stream
 
 
-def test_the_headers_come_at_once_before_the_snapshot_is_read(world: FakeWorld) -> None:
+def test_the_headers_come_at_once_before_the_snapshot_is_read(
+    world: FakeWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
     app, service, _ = station(world)
     release = threading.Event()
-    open_stream = service.open_stream
-
-    def slow(*args: object) -> object:
-        release.wait(5)  # the snapshot is not ready
-        return open_stream(*args)  # type: ignore[arg-type]  # the arguments are passed on as given
-
-    service.open_stream = slow  # type: ignore[method-assign]  # a slow store, for this test
+    # the snapshot is not ready until the release
+    slow = first_doing(lambda _args, _kwargs: release.wait(5), service.open_stream)
+    monkeypatch.setattr(service, "open_stream", slow)  # a slow store, for this test
 
     async def test() -> None:
         async with Call(app, STATUS, key=ALPHA_KEY) as call:
@@ -387,16 +386,13 @@ def test_a_stream_that_disconnects_is_removed_from_the_hub(world: FakeWorld) -> 
     run(test)
 
 
-def test_a_stream_that_disconnects_before_it_was_opened_is_removed_too(world: FakeWorld) -> None:
+def test_a_stream_that_disconnects_before_it_was_opened_is_removed_too(
+    world: FakeWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
     app, service, _ = station(world)
     release = threading.Event()
-    open_stream = service.open_stream
-
-    def slow(*args: object) -> object:
-        release.wait(5)
-        return open_stream(*args)  # type: ignore[arg-type]  # the arguments are passed on as given
-
-    service.open_stream = slow  # type: ignore[method-assign]  # a slow store, for this test
+    slow = first_doing(lambda _args, _kwargs: release.wait(5), service.open_stream)
+    monkeypatch.setattr(service, "open_stream", slow)  # a slow store, for this test
     hub = app.state.hub
 
     async def test() -> None:

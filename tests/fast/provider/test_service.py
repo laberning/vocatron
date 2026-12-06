@@ -112,8 +112,9 @@ def test_progress_rises_with_an_expected_time_that_falls_and_is_sent_at_most_onc
     assert len(running) >= 2
     assert [d.progress for d in running] == sorted(d.progress for d in running)
     assert running[-1].progress > running[0].progress
-    assert all(d.eta is not None for d in running)
-    assert [d.eta for d in running] == sorted((d.eta for d in running), reverse=True)  # type: ignore[type-var]  # none is None, checked above
+    etas = [d.eta for d in running if d.eta is not None]
+    assert len(etas) == len(running)
+    assert etas == sorted(etas, reverse=True)
     times = [
         t
         for t, d in zip(party.hub.times, party.hub.events, strict=True)

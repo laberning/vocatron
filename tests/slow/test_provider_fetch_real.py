@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import closing, contextmanager, suppress
 from pathlib import Path
 from typing import Any
@@ -105,7 +105,7 @@ class Stream:
 @contextmanager
 def serving(
     folder: Path, config: Path, log: Path, state: Path
-) -> Iterator[tuple[subprocess.Popen[bytes], int]]:
+) -> Generator[tuple[subprocess.Popen[bytes], int]]:
     port = free_port()
     config.write_text(
         f"provider:\n  port: {port}\n  handover: {folder.parent / 'serve-handover'}\n"

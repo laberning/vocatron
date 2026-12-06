@@ -2,7 +2,7 @@
 
 import asyncio
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
 from typing import override
@@ -29,6 +29,26 @@ SONG_ID = item_id(SONG)
 OTHER_ID = item_id(OTHER)
 ALPHA = consumer_id("alpha-key")
 BETA = consumer_id("beta-key")
+
+
+def first_doing[**P, R](
+    before: Callable[[tuple[object, ...], Mapping[str, object]], object], func: Callable[P, R]
+) -> Callable[P, R]:
+    """Wrap ``func`` so each call first hands its arguments to ``before``: a spy, or a slow store.
+
+    Args:
+        before: Called with the positional and the keyword arguments of each call.
+        func: What is called after it, with the same arguments.
+
+    Returns:
+        A function of the same signature as ``func``.
+    """
+
+    def call(*args: P.args, **kwargs: P.kwargs) -> R:
+        before(args, kwargs)
+        return func(*args, **kwargs)
+
+    return call
 
 
 class FakeLater:

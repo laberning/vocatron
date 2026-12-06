@@ -37,7 +37,7 @@ def make_track(index: int, title: str, artist: str | None = "Invented Band", **k
         "duration": 123.4,
         "tag_error": None,
     }
-    return Track(**{**fields, **kw})  # type: ignore[arg-type]  # a test builder of loose kwargs
+    return Track.model_validate(fields | kw)
 
 
 def client_with(tracks: list[Track], **provider: object) -> TestClient:

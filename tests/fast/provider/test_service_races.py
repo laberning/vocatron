@@ -24,6 +24,7 @@ from fakes.provider import (
     SONG_ID,
     Party,
     fetch,
+    first_doing,
     snapshot,
     stored,
     work,
@@ -59,12 +60,7 @@ def test_the_expected_time_comes_from_the_learnt_speeds_of_this_machine(
     usual = default.hub.of(ALPHA)[0].eta
     party = learnt_party(world, 10)
     given: list[object] = []
-    make = service.make_requested
-
-    def spy(*args: object, **kwargs: object) -> object:
-        given.append(kwargs["timings"])
-        return make(*args, **kwargs)  # type: ignore[arg-type]  # passed on as given
-
+    spy = first_doing(lambda _args, kwargs: given.append(kwargs["timings"]), service.make_requested)
     monkeypatch.setattr(service, "make_requested", spy)
     fetch(party)
     learnt = party.hub.of(ALPHA)[0].eta
