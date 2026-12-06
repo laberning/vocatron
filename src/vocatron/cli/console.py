@@ -16,7 +16,14 @@ from vocatron.core.models import ModelFile, ModelSpec, human_size
 from vocatron.core.models import State as ModelState
 from vocatron.core.profiles.model import made_for_cdg
 from vocatron.core.progress import format_duration
-from vocatron.core.report import STATE_WIDTH, SummaryRow, format_row, name_width, total_line
+from vocatron.core.report import (
+    STATE_WIDTH,
+    SummaryRow,
+    format_row,
+    name_width,
+    stage_line,
+    total_line,
+)
 from vocatron.core.status import StageOutcome, State
 from vocatron.core.system import Check
 from vocatron.stages.profiles import ProfileEntry
@@ -114,8 +121,7 @@ class PlainDisplay:
         del song, view
         if not self._stages:
             return
-        took = "" if outcome.action == "skipped" else f" in {format_duration(seconds)}"
-        print_line(self._console, Text(f"  {stage}: {outcome.action}{took}", style="dim"))
+        print_line(self._console, Text(stage_line(stage, outcome, seconds), style="dim"))
 
     def song_done(self, row: SummaryRow, names: Sequence[str]) -> None:
         """Print the summary line of the song."""

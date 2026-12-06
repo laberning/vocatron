@@ -237,7 +237,7 @@ def test_the_worker_makes_a_requested_song_and_stops_with_the_service(world: Fak
     party.service.fetch(ALPHA, SONG_ID, FetchRequest(timestamp=1))
     wait_for(lambda: party.hub.states(ALPHA)[-1:] == ["complete"])
     assert worker.stop()
-    assert party.log == []
+    assert party.troubles == []
     assert world.store.kind(HANDOVER / "Artist - Title.mp4") == "file"
 
 
@@ -260,7 +260,7 @@ def test_a_song_that_does_not_stop_in_time_does_not_hold_up_the_end(world: FakeW
     party.service.fetch(ALPHA, SONG_ID, FetchRequest(timestamp=1))
     assert inside.wait(5)
     assert not worker.stop()  # asked to stop, waited 50 ms, left to end with the process
-    assert party.log == ["a song did not stop in time: it ends with the server"]
+    assert party.troubles == ["a song did not stop in time: it ends with the server"]
     release.set()
     wait_for(worker.stop)  # the thread ends once the stage is over
     assert party.hub.states(ALPHA)[-1] == "downloading"  # it stopped after the stage

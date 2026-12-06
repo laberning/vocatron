@@ -175,6 +175,33 @@ is made once and both are told.
 A party server that asks again for a song it already has gets the state again; a request for a
 song that is gone from the music folder is answered with "not found".
 
+### What the server logs
+
+The console of `vocatron serve` shows the songs it makes, as `vocatron make` does without a
+terminal: a line when a song starts, with the expected time, a line for each stage, and a line
+for what became of it.
+
+```text
+INFO:     making Artist - Title (about 4m 10s)
+INFO:       probe: ran in 0s
+INFO:       lyrics: ran in 1s
+INFO:       separation: ran in 1m 12s
+INFO:       tempo: ran in 3s
+INFO:       alignment: ran in 50s
+INFO:       syllables: ran in 0s
+INFO:       layout: ran in 1s
+INFO:       render: ran in 1m 40s
+INFO:       cdg: ran in 0s
+INFO:     made Artist - Title in 3m 49s
+```
+
+A stage whose result is still current from an earlier run (a song that was stopped and is asked
+for again) shows `skipped`. A song that fails ends with `failed Artist - Title after 12s:
+<reason>`, the same reason the party server is told; one that was cancelled or stopped with
+`stopped Artist - Title after 40s`. The expected time is left out when the server does not know
+it yet. Searches, status streams and a request for a song whose track is already in the
+hand-over folder are not logged.
+
 ### Cancel
 
 A singer can withdraw a song. A waiting song leaves the line; one that is being made stops after

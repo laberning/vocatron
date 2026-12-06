@@ -37,6 +37,7 @@ from vocatron.core.provider.wire import FetchRequest
 from vocatron.core.song import Tags
 from vocatron.engines.protocols import LibraryError
 from vocatron.provider import service
+from vocatron.stages.registry import STAGES
 
 TRACK = str(HANDOVER / "Artist - Title.mp4")
 
@@ -203,6 +204,68 @@ def test_an_unexpected_error_in_the_stages_fails_the_download_and_the_worker_goe
     assert party.hub.of(ALPHA, OTHER_ID)[-1].status == "complete"
 
 
+def test_a_song_that_is_made_is_logged_with_its_start_its_stages_and_its_end(
+    world: FakeWorld,
+) -> None:
+    party = Party(world)
+    fetch(party)
+    assert party.log == []  # a request alone is not logged
+    assert work(party)
+    assert party.log[0].startswith("making Artist - Title (about ")
+    stages = party.log[1:-1]
+    assert [line.split(": ")[0].strip() for line in stages] == [s.name for s in STAGES]
+    assert all(": ran in " in line for line in stages)
+    assert party.log[-1].startswith("made Artist - Title in ")
+    assert party.troubles == []  # every line is the story of the song
+    logged = len(party.log)
+    fetch(party, consumer=BETA)  # the track is there: complete without a stage
+    assert work(party)
+    assert party.hub.states(BETA)[-1] == "complete"
+    assert len(party.log) == logged  # so nothing was made and nothing is logged
+
+
+def test_a_song_that_fails_or_is_stopped_is_logged_with_its_end(world: FakeWorld) -> None:
+    party = Party(world, SONG_NAME, OTHER)
+
+    def broken(_request: object) -> None:
+        raise OSError("disk caught fire")
+
+    world.separator.during = broken
+    fetch(party, item=SONG_ID)
+    assert work(party)
+    assert party.log[-1].startswith("failed Artist - Title after ")
+    assert "disk caught fire" in party.log[-1]
+
+    def cancel(_request: object) -> None:
+        party.service.cancel(ALPHA, OTHER_ID)
+
+    world.separator.during = cancel
+    fetch(party, item=OTHER_ID)
+    assert work(party)
+    assert party.log[-1].startswith("stopped Artist - Title (2) after ")
+    assert party.troubles == []  # a failure of a song is its story, not a trouble of the server
+
+
+def test_a_song_that_is_asked_for_again_after_a_stop_logs_the_stages_it_skips(
+    world: FakeWorld,
+) -> None:
+    party = Party(world)
+    world.separator.during = canceller(party, ALPHA)
+    fetch(party)
+    assert work(party)
+    assert party.log[-1].startswith("stopped Artist - Title after ")
+    world.separator.during = None
+    first = len(party.log)
+    fetch(party, timestamp=101)
+    assert work(party)
+    again = party.log[first:]
+    assert again[0].startswith("making Artist - Title")
+    assert again[1:4] == ["  probe: skipped", "  lyrics: skipped", "  separation: skipped"]
+    assert all(": ran in " in line for line in again[4:-1])
+    assert again[-1].startswith("made Artist - Title in ")
+    assert party.troubles == []
+
+
 def test_an_error_that_escapes_make_requested_fails_the_download_and_is_logged(
     world: FakeWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -217,7 +280,7 @@ def test_an_error_that_escapes_make_requested_fails_the_download_and_is_logged(
     assert work(party)
     last = party.hub.of(ALPHA, SONG_ID)[-1]
     assert last.status == "error" and last.error == "the hand-over disk is gone"
-    assert any("the hand-over disk is gone" in line for line in party.log)
+    assert party.log == ["failed Artist - Title after 0s: the hand-over disk is gone"]
     monkeypatch.undo()
     assert work(party)  # the worker goes on with the next song
     assert party.hub.of(ALPHA, OTHER_ID)[-1].status == "complete"
@@ -695,7 +758,7 @@ def test_fetches_cancels_and_the_worker_in_threads_leave_every_download_consiste
             if events:  # the last event of a download is its state, and no other consumer's
                 assert events[-1].status == stored(party, consumer, item).status
                 assert all(d.consumer == consumer for d in events)
-    assert party.log == []  # nothing went wrong in the worker
+    assert party.troubles == []  # nothing went wrong in the worker
 
 
 # ---- the corners

@@ -26,6 +26,7 @@ from vocatron.core.report import (
     row_of_status,
     second_voice_lines,
     short_name,
+    stage_line,
     total_line,
 )
 from vocatron.core.status import ErrorInfo, SongStatus, StageOutcome
@@ -289,3 +290,12 @@ def test_the_second_voice_lines_come_from_the_mark_the_time_or_the_audio() -> No
     )
     found = [(x.line, x.source) for x in second_voice_lines(lyrics, alignment)]
     assert found == [(2, "time"), (3, "mark"), (4, "audio")]
+
+
+def test_the_line_of_a_stage_gives_its_time_unless_it_was_skipped() -> None:
+    ran = StageOutcome(stage="separation", action="ran")
+    skipped = StageOutcome(stage="separation", action="skipped")
+    failed = StageOutcome(stage="alignment", action="failed")
+    assert stage_line("separation", ran, 72.0) == "  separation: ran in 1m 12s"
+    assert stage_line("separation", skipped, 72.0) == "  separation: skipped"
+    assert stage_line("alignment", failed, 5.0) == "  alignment: failed in 5s"

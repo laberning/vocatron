@@ -140,7 +140,7 @@ def test_an_unknown_item_is_a_404_as_plain_text_even_when_a_download_exists(
     world.store.delete(MUSIC / "Artist - Title.mp3")  # the item is gone, its download remains
     gone = client.post(FETCH, json={"timestamp": 2}, headers=KEY)
     assert gone.status_code == 404 and plain(gone)
-    assert party.log == []
+    assert party.troubles == []
 
 
 def test_the_item_id_is_decoded_from_the_path_as_one_segment(world: FakeWorld) -> None:

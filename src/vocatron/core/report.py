@@ -20,7 +20,7 @@ from vocatron.core.lyrics.document import SECOND_VOICE
 from vocatron.core.lyrics.file import LyricsFile
 from vocatron.core.lyrics.voices import source_of
 from vocatron.core.progress import format_duration, format_length
-from vocatron.core.status import ErrorInfo, SongStatus, State, exit_code
+from vocatron.core.status import ErrorInfo, SongStatus, StageOutcome, State, exit_code
 
 Verdict = Literal["ok", "review", "failed"]
 SummaryState = Literal["ok", "review", "failed", "running", "interrupted", "not run"]
@@ -380,3 +380,20 @@ def report_text(rows: Sequence[SummaryRow], seconds: float, date: str) -> str:
     """Return the text of ``vocatron-report.txt``: the date, the lines of the songs, the total."""
     lines = [f"Vocatron report, {date}", "", *format_rows(rows), "", total_line(rows, seconds)]
     return "\n".join(lines) + "\n"
+
+
+def stage_line(stage: str, outcome: StageOutcome, seconds: float) -> str:
+    """Return the plain line of a finished stage: ``  separation: ran in 1m 12s``.
+
+    One rule for the console of a batch and the log of the provider server.
+
+    Args:
+        stage: Name of the stage.
+        outcome: What happened to it.
+        seconds: How long it took; left out for a skipped stage, which took no time.
+
+    Returns:
+        The line, indented under the line of its song.
+    """
+    took = "" if outcome.action == "skipped" else f" in {format_duration(seconds)}"
+    return f"  {stage}: {outcome.action}{took}"

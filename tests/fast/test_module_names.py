@@ -84,6 +84,7 @@ WORDS = frozenset(
         "line",
         "lines",
         "listening",
+        "log",
         "logo",
         "look",
         "lrc",

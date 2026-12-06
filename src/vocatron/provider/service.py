@@ -16,6 +16,7 @@ import asyncio
 import threading
 from collections.abc import Callable
 from functools import partial
+from typing import override
 
 from pydantic import ValidationError
 
@@ -48,12 +49,15 @@ from vocatron.core.provider.handover import HandedOver
 from vocatron.core.provider.line import Line, finish, start_next
 from vocatron.core.provider.line import cancel as cancel_request
 from vocatron.core.provider.line import enqueue as enqueue_request
+from vocatron.core.provider.song_log import end_line, making_line
 from vocatron.core.provider.wire import FetchRequest
+from vocatron.core.report import stage_line
+from vocatron.core.status import StageOutcome
 from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub, Subscription
 from vocatron.stages.batch import Hooks, StopFlag
 from vocatron.stages.library import library_file, refresh_track
-from vocatron.stages.progress import load_timings
+from vocatron.stages.progress import NullSink, ProgressSink, load_timings
 from vocatron.stages.request import (
     Failed,
     Handed,
@@ -92,6 +96,33 @@ def outcome(requested: Requested) -> Result:
             return WorkStopped()
 
 
+class _SongLog(NullSink):
+    """A progress sink that logs the song that is made: its start and how each stage ended.
+
+    The start is logged with the first stage, so a song whose track is already in the hand-over
+    folder (another consumer asked for it before) is answered without a line. Starts and ends of
+    stages come from the stage loop on the worker thread; progress, which a stage may report
+    from another thread, is not logged.
+    """
+
+    def __init__(self, log: Callable[[str], None], name: str, expected: float) -> None:
+        self._log = log
+        self._start = making_line(name, expected)
+        self.started = False
+
+    @override
+    def stage_started(self, stage: str) -> None:
+        if not self.started:
+            self.started = True
+            self._log(self._start)
+
+    @override
+    def stage_finished(
+        self, stage: str, outcome: StageOutcome, seconds: float, device: str | None
+    ) -> None:
+        self._log(stage_line(stage, outcome, seconds))
+
+
 class Service:
     """The fetch, cancel and status of the downloads, and the song that is being made."""
 
@@ -107,7 +138,8 @@ class Service:
         Args:
             setup: The music folder, the configuration and the engines.
             hub: Receives every event; the status streams read from it.
-            log: Receives a line for what went wrong in the worker.
+            log: Receives the lines of the song that is made (its start, its stages, its
+                end) and a line for what went wrong in the worker.
             later: Runs a held-back event when its second is over; threads by default.
         """
         self._setup = setup
@@ -244,7 +276,8 @@ class Service:
             self._line = line
             self._fraction, self._left = 0.0, self._expected.get(entry.song, 0.0)
             found = self._song(entry.song)
-        result = self._make(found, stop) if isinstance(found, Track) else found
+            expected = self._left
+        result = self._make_logged(found, stop, expected) if isinstance(found, Track) else found
         with self._lock:
             try:
                 self._finish(result)
@@ -432,7 +465,19 @@ class Service:
         )
         return sum(seconds.values())
 
-    def _make(self, track: Track, stop: StopFlag) -> Result:
+    def _make_logged(self, track: Track, stop: StopFlag, expected: float) -> Result:
+        """``_make`` the song and log its start, its stages and its end; the lock is not held.
+
+        A song that is complete without any stage (its track was already there) is not logged.
+        """
+        started = self._now()
+        sink = _SongLog(self._log, track.name, expected)
+        result = self._make(track, stop, sink)
+        if sink.started or not isinstance(result, Finished):
+            self._log(end_line(track.name, result, self._now() - started))
+        return result
+
+    def _make(self, track: Track, stop: StopFlag, sink: ProgressSink) -> Result:
         """Make the song and return what became of it; the lock is not held."""
         setup = self._setup
         try:
@@ -441,12 +486,11 @@ class Service:
                 setup.folder,
                 setup.config,
                 setup.engines,
-                Hooks(stop=stop),
+                Hooks(sink=sink, stop=stop),
                 timings=self._timings(),
                 on_progress=self._progress,
             )
         except Exception as error:  # one song must never end the worker (as in a batch)
-            self._log(f"making {track.name} failed: {error}")
             return WorkFailed(str(error) or type(error).__name__)
         return outcome(requested)
 

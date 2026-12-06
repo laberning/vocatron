@@ -263,7 +263,7 @@ def test_a_fetch_and_cancel_that_come_between_the_lookup_and_the_rule_are_overta
     assert party.hub.states(ALPHA) == ["pending", "canceled", "pending"]
     assert (stored(party).status, stored(party).timestamp) == ("pending", 100)
     assert work(party) and party.hub.states(ALPHA)[-1] == "complete"
-    assert party.log == []
+    assert party.troubles == []
 
 
 @pytest.mark.parametrize("gone", [False, True])
@@ -292,7 +292,7 @@ def test_a_fetch_whose_download_changes_at_every_lookup_ends_in_one_answer_and_e
     assert work(party) is gone  # a song is made again only for a track that is gone
     assert party.hub.states(ALPHA)[-1] == "complete"
     assert party.service._expected == {}  # the point: no seconds kept for a song out of the line
-    assert party.log == []
+    assert party.troubles == []
 
 
 def test_a_request_that_waits_while_its_song_is_stopped_keeps_the_expected_time_of_the_song(

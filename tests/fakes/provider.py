@@ -1,21 +1,24 @@
 """Builders for the tests of the provider server: a music folder, a service, recorded events."""
 
 import asyncio
+import re
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
-from typing import override
+from typing import get_args, override
 
 from fakes.songs import FakeWorld
 from vocatron.core.library.track import item_id
 from vocatron.core.provider.auth import consumer_id
 from vocatron.core.provider.downloads import Download
 from vocatron.core.provider.wire import FetchRequest
+from vocatron.core.status import Action
 from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub
 from vocatron.provider.service import Service
 from vocatron.stages.config import Config
 from vocatron.stages.library import library_file, scan
+from vocatron.stages.registry import STAGES
 from vocatron.stages.serve import ServerSetup
 from vocatron.stages.songs import with_state_folder
 
@@ -75,6 +78,25 @@ class RecordingHub(Hub):
         return [d.status for d in self.of(consumer, item)]
 
 
+_TIME = r"(\d+s|\d+m \d\ds|\d+h \d\dm)"  # what ``format_duration`` writes
+_STAGE = "|".join(re.escape(stage.name) for stage in STAGES)
+_ACTION = "|".join(get_args(Action))
+SONG_LINE = re.compile(
+    rf"making .+?( \(about {_TIME}\))?"
+    rf"|  ({_STAGE}): ({_ACTION})( in {_TIME})?"
+    rf"|made .+ in {_TIME}"
+    rf"|failed .+ after {_TIME}: .+"
+    rf"|stopped .+ after {_TIME}",
+    re.DOTALL,  # a reason may run over lines
+)
+"""The whole of each line the service logs for a song it makes (``core.provider.song_log``).
+
+Each pattern takes a complete line, with the real stage names and actions and the time as
+``format_duration`` writes it, so a line of trouble passes as the story of a song only if it has
+the very shape of one.
+"""
+
+
 class Party:
     """A music folder with songs, scanned, and a ``Service`` on it with its hub and timers."""
 
@@ -97,6 +119,11 @@ class Party:
         self.later = FakeLater()
         self.log: list[str] = []
         self.service = self.new_service()
+
+    @property
+    def troubles(self) -> list[str]:
+        """The logged lines that are not the story of a song (start, stages, end)."""
+        return [line for line in self.log if SONG_LINE.fullmatch(line) is None]
 
     def new_service(self) -> Service:
         """Return a service on the same folder and index with nothing in its line: a restart."""
