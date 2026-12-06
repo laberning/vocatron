@@ -34,7 +34,7 @@ def make_track(index: int, title: str, artist: str | None = "Invented Band", **k
         "artist": artist,
         "title": title,
         "name": f"n{index}",
-        "duration": 123.0,
+        "duration": 123.4,
         "tag_error": None,
     }
     return Track(**{**fields, **kw})  # type: ignore[arg-type]  # a test builder of loose kwargs
@@ -64,10 +64,11 @@ def test_a_search_with_a_key_streams_the_matching_songs_as_ndjson() -> None:
                 "artist": "Invented Band",
                 "source": "Vocatron",
                 "iconUrl": "http://127.0.0.1:8377/icon.svg",
-                "duration": 123.0,
+                "duration": 123,
             }
         ]
     ]
+    assert b'"duration":123}' in response.content  # whole seconds on the wire, not 123.0
     assert response.content.endswith(b"\n")
 
 

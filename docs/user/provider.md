@@ -141,8 +141,8 @@ can be found at once. A scan that fails is logged and tried again at the next in
 the server keeps running.
 
 A search finds the songs whose artist or title begins with every word of the query, without
-regard to case and accents. Each result carries the artist, the title, the length when the file
-says it, the source `Vocatron` and the icon. At most 50 results are sent.
+regard to case and accents. Each result carries the artist, the title, the length in whole
+seconds when the file says it, the source `Vocatron` and the icon. At most 50 results are sent.
 
 A song appears whether or not it has lyrics. One without lyrics fails when a singer picks it.
 

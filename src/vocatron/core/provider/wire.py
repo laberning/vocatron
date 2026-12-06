@@ -225,7 +225,7 @@ class SearchResult(_Wire):
         source: The name of the source that returned it.
         iconUrl: An absolute ``http`` or ``https`` address of an icon for the source, loaded by
             the browsers of the singers.
-        duration: Length in seconds when known, else ``None``.
+        duration: Length in whole seconds when known, else ``None``.
     """
 
     id: ItemId
@@ -233,7 +233,7 @@ class SearchResult(_Wire):
     artist: Artist
     source: Title
     iconUrl: IconUrl
-    duration: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
+    duration: Annotated[int, Field(gt=0)] | None = None
 
 
 class FetchRequest(_Wire):

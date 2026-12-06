@@ -2,13 +2,19 @@
 
 import json
 import math
+from fractions import Fraction
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from vocatron.core.library.track import Track
-from vocatron.core.provider.lines import MAX_RESULTS, result_lines, to_result
+from vocatron.core.provider.lines import (
+    MAX_RESULTS,
+    length_in_seconds,
+    result_lines,
+    to_result,
+)
 from vocatron.core.provider.wire import MAX_LINE, MAX_TEXT, SearchResult
 
 ICON = "http://127.0.0.1:8377/icon.svg"
@@ -55,7 +61,7 @@ def test_a_song_becomes_a_result_with_the_source_vocatron_and_its_length() -> No
         "artist": "Ada Example",
         "source": "Vocatron",
         "iconUrl": ICON,
-        "duration": 200.5,
+        "duration": 201,
     }
 
 
@@ -120,10 +126,41 @@ def test_the_comma_between_results_counts_towards_the_limit() -> None:
     assert all(len(line) <= two - 1 for line in lines)
 
 
-def test_a_length_of_less_than_a_second_is_kept() -> None:
-    found = to_result(track(duration=0.5), ICON)
+@pytest.mark.parametrize(
+    ("duration", "seconds"),
+    [
+        (268.956734693877536, 269),
+        (200.5, 201),
+        (2.5, 3),  # halves up, not to the even number
+        (200.49, 200),
+        (1.0, 1),
+        (0.5, 1),
+        (0.49999999999999994, 1),
+        (0.01, 1),
+        (2.0**52 + 1, 2**52 + 1),  # adding a half first would round this one up
+    ],
+)
+def test_a_length_goes_out_in_whole_seconds_and_never_as_zero(
+    duration: float, seconds: int
+) -> None:
+    """The consumer prints the seconds as they come: a fraction would show as a long decimal."""
+    found = to_result(track(duration=duration), ICON)
     assert found is not None
-    assert found.duration == 0.5
+    sent = json.loads(found.model_dump_json(exclude_none=True))["duration"]
+    assert type(sent) is int  # 269.0 would equal 269 but go out as a fraction
+    assert sent == seconds
+
+
+@given(st.floats(min_value=0, exclude_min=True, allow_nan=False, allow_infinity=False))
+def test_a_length_in_seconds_is_the_nearest_whole_number_halves_up_and_at_least_one(
+    duration: float,
+) -> None:
+    seconds = length_in_seconds(duration)
+    assert type(seconds) is int
+    if duration < 0.5:
+        assert seconds == 1
+    else:  # exact: within half a second, and a half goes up
+        assert seconds - Fraction(1, 2) <= Fraction(duration) < seconds + Fraction(1, 2)
 
 
 def test_the_limit_includes_the_newline() -> None:

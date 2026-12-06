@@ -20,6 +20,26 @@ MAX_RESULTS = 50
 
 _OPEN, _CLOSE, _SEPARATOR, _NEWLINE = b"[", b"]", b",", b"\n"
 _FRAME = len(_OPEN) + len(_CLOSE) + len(_NEWLINE)
+_HALF = 0.5  # seconds; a fraction of a length from here up rounds to the next second
+
+
+def length_in_seconds(duration: float) -> int:
+    """Return a positive, finite length in whole seconds, as the consumer shows it.
+
+    The consumer prints the seconds of a length as they come, so a fraction would show as a
+    long decimal. Halves round up, and a length under half a second stays one second: zero
+    would not be a length to the consumer. Exact for every float: the fraction is taken apart
+    from the whole seconds, never added to them.
+
+    Args:
+        duration: A length in seconds, finite and above zero.
+
+    Returns:
+        The nearest whole number of seconds, at least 1.
+    """
+    whole = math.floor(duration)
+    nearest = whole + 1 if duration - whole >= _HALF else whole
+    return max(1, nearest)
 
 
 def to_result(track: Track, icon_url: str) -> SearchResult | None:
@@ -31,11 +51,13 @@ def to_result(track: Track, icon_url: str) -> SearchResult | None:
 
     Returns:
         The result with the source ``Vocatron``; no artist is an empty one, and the length is
-        left out unless it is known, finite and positive. ``None`` when the id, title, artist
-        or icon address is over its limit (the wire model decides).
+        left out unless it is known, finite and positive, else given in whole seconds
+        (``length_in_seconds``). ``None`` when the id, title, artist or icon address is over its
+        limit (the wire model decides).
     """
     duration = track.duration
     known = duration is not None and math.isfinite(duration) and duration > 0
+    seconds = length_in_seconds(duration) if known else None
     try:
         return SearchResult(
             id=track.id,
@@ -43,7 +65,7 @@ def to_result(track: Track, icon_url: str) -> SearchResult | None:
             artist=track.artist or "",
             source=PROVIDER_NAME,
             iconUrl=icon_url,
-            duration=duration if known else None,
+            duration=seconds,
         )
     except ValidationError:
         return None

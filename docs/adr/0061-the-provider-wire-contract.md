@@ -35,8 +35,10 @@ Option 1.
   visible change. The normal `make schemas` never rewrites a committed file; the separate
   target `make schemas-provider` rewrites these five files from the models and sets their lines in
   `schemas/SHA256SUMS`, and nothing else. It is for a correction of Vocatron's reading of API
-  version 0, reviewed in the diff; a change of the description itself moves the pin above and
-  comes with a new ADR.
+  version 0, or for a narrowing of what Vocatron sends within what the description allows (such
+  as whole seconds where it allows any number), reviewed in the diff; what Vocatron receives is
+  never narrower than the description. A change of the description itself moves the pin above
+  and comes with a new ADR.
 - **The rules** are pure functions in `core/provider/` with property tests: what a fetch and a
   cancel do to a download in each of its states, which downloads a status stream with `since`
   shows, how search results are cut into lines of at most 64 KiB, and that every accepted fetch

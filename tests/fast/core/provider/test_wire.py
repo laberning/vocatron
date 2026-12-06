@@ -155,11 +155,11 @@ def test_an_icon_address_has_a_length_limit() -> None:
     assert not refused(SearchResult, result(iconUrl="http://[::1]:8377/icon.svg"))
 
 
-def test_a_duration_is_a_positive_finite_number_or_absent() -> None:
+def test_a_duration_is_a_positive_whole_number_or_absent() -> None:
     assert not refused(SearchResult, result(duration=225))
-    assert not refused(SearchResult, result(duration=0.5))
+    assert not refused(SearchResult, result(duration=1))
     assert SearchResult.model_validate(result()).duration is None
-    for bad in (0, -1, "3", True, float("inf"), float("nan")):
+    for bad in (0, -1, 0.5, 225.5, "3", True, float("inf"), float("nan")):
         assert refused(SearchResult, result(duration=bad)), bad
 
 
