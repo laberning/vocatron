@@ -1,12 +1,35 @@
 """The lines the provider server logs for a song it makes (ADR-0058).
 
 The server says when it starts a requested song, how each stage ended (``stage_line`` of
-``core.report``, as the console of a batch does) and what became of the song. Requests that
+``core.report``, as the console of a batch does), how far a song is at intervals while a stage
+works, and what became of the song. Requests that
 make no song (a search, a status stream, a song whose track is already there) are not logged.
 """
 
 from vocatron.core.progress import format_duration
 from vocatron.core.provider.downloads import Failed, Finished, Result
+
+PROGRESS_EVERY = 30.0
+"""Seconds between two progress lines of a song: a log has no bar that redraws itself."""
+
+
+def progress_due(last: float, now: float) -> bool:
+    """Tell whether a progress line is due: ``PROGRESS_EVERY`` seconds after the last line."""
+    return now - last >= PROGRESS_EVERY
+
+
+def progress_line(stage: str, fraction: float, left: float) -> str:
+    """Return the line for how far a song is: ``  separation: 45 %, about 2m 10s left``.
+
+    Args:
+        stage: The stage that is working.
+        fraction: How far the whole song is, from 0 to 1.
+        left: The expected seconds the song still needs.
+
+    Returns:
+        The line, indented under the line of its song like the lines of the stages.
+    """
+    return f"  {stage}: {round(100 * fraction)} %, about {format_duration(left)} left"
 
 
 def making_line(name: str, expected: float) -> str:

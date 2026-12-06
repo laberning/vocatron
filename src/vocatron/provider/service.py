@@ -49,7 +49,12 @@ from vocatron.core.provider.handover import HandedOver
 from vocatron.core.provider.line import Line, finish, start_next
 from vocatron.core.provider.line import cancel as cancel_request
 from vocatron.core.provider.line import enqueue as enqueue_request
-from vocatron.core.provider.song_log import end_line, making_line
+from vocatron.core.provider.song_log import (
+    end_line,
+    making_line,
+    progress_due,
+    progress_line,
+)
 from vocatron.core.provider.wire import FetchRequest
 from vocatron.core.report import stage_line
 from vocatron.core.status import StageOutcome
@@ -57,7 +62,7 @@ from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub, Subscription
 from vocatron.stages.batch import Hooks, StopFlag
 from vocatron.stages.library import library_file, refresh_track
-from vocatron.stages.progress import NullSink, ProgressSink, load_timings
+from vocatron.stages.progress import NullSink, load_timings
 from vocatron.stages.request import (
     Failed,
     Handed,
@@ -97,30 +102,60 @@ def outcome(requested: Requested) -> Result:
 
 
 class _SongLog(NullSink):
-    """A progress sink that logs the song that is made: its start and how each stage ended.
+    """A progress sink that logs the song that is made: its start, its stages and how far it is.
 
     The start is logged with the first stage, so a song whose track is already in the hand-over
     folder (another consumer asked for it before) is answered without a line. Starts and ends of
-    stages come from the stage loop on the worker thread; progress, which a stage may report
-    from another thread, is not logged.
+    stages come from the stage loop on the worker thread. The progress may come from another
+    thread (a stage reports it), so the stage and the time of the last line are kept, and every
+    line is written, under a lock of the log's own (it guards nothing else and the log takes no
+    other lock): the lines come out in the order of the events. A progress line is written when
+    ``progress_due`` says so, counted from the start and from each progress line, and not for a
+    stage that says it is through (its own line follows).
     """
 
-    def __init__(self, log: Callable[[str], None], name: str, expected: float) -> None:
+    def __init__(
+        self, log: Callable[[str], None], name: str, expected: float, now: Callable[[], float]
+    ) -> None:
         self._log = log
         self._start = making_line(name, expected)
+        self._now = now
+        self._lock = threading.Lock()
+        self._stage: str | None = None
+        self._ending = False  # the stage reported that it is through: its own line follows
+        self._last = 0.0
         self.started = False
 
     @override
     def stage_started(self, stage: str) -> None:
-        if not self.started:
-            self.started = True
-            self._log(self._start)
+        with self._lock:
+            self._stage, self._ending = stage, False
+            if not self.started:
+                self.started = True
+                self._last = self._now()
+                self._log(self._start)
+
+    @override
+    def stage_progress(self, fraction: float) -> None:
+        with self._lock:
+            self._ending = fraction >= 1.0
 
     @override
     def stage_finished(
         self, stage: str, outcome: StageOutcome, seconds: float, device: str | None
     ) -> None:
-        self._log(stage_line(stage, outcome, seconds))
+        with self._lock:
+            self._stage = None
+            self._log(stage_line(stage, outcome, seconds))
+
+    def progress(self, progress: SongProgress) -> None:
+        """Log how far the song is when a line is due and a stage is working."""
+        with self._lock:
+            stage, now = self._stage, self._now()
+            if stage is None or self._ending or not progress_due(self._last, now):
+                return
+            self._last = now
+            self._log(progress_line(stage, progress.fraction, progress.left))
 
 
 class Service:
@@ -471,15 +506,20 @@ class Service:
         A song that is complete without any stage (its track was already there) is not logged.
         """
         started = self._now()
-        sink = _SongLog(self._log, track.name, expected)
+        sink = _SongLog(self._log, track.name, expected, self._now)
         result = self._make(track, stop, sink)
         if sink.started or not isinstance(result, Finished):
             self._log(end_line(track.name, result, self._now() - started))
         return result
 
-    def _make(self, track: Track, stop: StopFlag, sink: ProgressSink) -> Result:
+    def _make(self, track: Track, stop: StopFlag, sink: _SongLog) -> Result:
         """Make the song and return what became of it; the lock is not held."""
         setup = self._setup
+
+        def on_progress(progress: SongProgress) -> None:
+            sink.progress(progress)
+            self._progress(progress)
+
         try:
             requested = make_requested(
                 track,
@@ -488,7 +528,7 @@ class Service:
                 setup.engines,
                 Hooks(sink=sink, stop=stop),
                 timings=self._timings(),
-                on_progress=self._progress,
+                on_progress=on_progress,
             )
         except Exception as error:  # one song must never end the worker (as in a batch)
             return WorkFailed(str(error) or type(error).__name__)

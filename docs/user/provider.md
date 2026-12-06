@@ -179,17 +179,27 @@ song that is gone from the music folder is answered with "not found".
 
 The console of `vocatron serve` shows the songs it makes, as `vocatron make` does without a
 terminal: a line when a song starts, with the expected time, a line for each stage, and a line
-for what became of it.
+for what became of it. While a stage works, a line every 30 seconds says how far the whole song
+is and how long it still needs. The lines come with the progress the stages report (separation,
+alignment and render report it as they go); a stage that reports none gets no line of its own,
+and a line that is due then comes when the next stage starts.
 
 ```text
-INFO:     making Artist - Title (about 4m 10s)
+INFO:     making Artist - Title (about 3m 50s)
 INFO:       probe: ran in 0s
 INFO:       lyrics: ran in 1s
+INFO:       separation: 13 %, about 3m 20s left
+INFO:       separation: 26 %, about 2m 50s left
 INFO:       separation: ran in 1m 12s
 INFO:       tempo: ran in 3s
+INFO:       alignment: 39 %, about 2m 20s left
+INFO:       alignment: 52 %, about 1m 50s left
 INFO:       alignment: ran in 50s
 INFO:       syllables: ran in 0s
 INFO:       layout: ran in 1s
+INFO:       render: 65 %, about 1m 20s left
+INFO:       render: 78 %, about 50s left
+INFO:       render: 91 %, about 20s left
 INFO:       render: ran in 1m 40s
 INFO:       cdg: ran in 0s
 INFO:     made Artist - Title in 3m 49s

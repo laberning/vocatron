@@ -35,7 +35,7 @@ from vocatron.core.library.track import item_id
 from vocatron.core.provider.downloads import Download
 from vocatron.core.provider.wire import FetchRequest
 from vocatron.core.song import Tags
-from vocatron.engines.protocols import LibraryError
+from vocatron.engines.protocols import LibraryError, SeparationRequest
 from vocatron.provider import service
 from vocatron.stages.registry import STAGES
 
@@ -222,6 +222,57 @@ def test_a_song_that_is_made_is_logged_with_its_start_its_stages_and_its_end(
     assert work(party)
     assert party.hub.states(BETA)[-1] == "complete"
     assert len(party.log) == logged  # so nothing was made and nothing is logged
+
+
+def test_a_stage_that_takes_long_logs_how_far_the_song_is_every_thirty_seconds(
+    world: FakeWorld,
+) -> None:
+    party = Party(world)
+    world.separator.during = lambda _request: world.clock.wait(40)  # one line is due
+    world.renderer.during = lambda _request: world.clock.wait(20)  # 20 s after it: none
+    fetch(party)
+    assert work(party)
+    progress = [line for line in party.log if " %, about " in line]
+    assert len(progress) == 1
+    # After its 40 s the fake separator reports only that it is through, which is not logged
+    # (its own line follows), so the line that is due comes with the next stage that works.
+    assert progress[0].startswith("  tempo: ") and progress[0].endswith(" left")
+    assert 0 < int(progress[0].split(": ")[1].split(" %")[0]) < 100
+    assert party.log.index(progress[0]) == party.log.index("  separation: ran in 40s") + 1
+    assert party.troubles == []
+
+
+def test_a_stage_that_reports_progress_while_it_works_logs_it_thirty_seconds_apart(
+    world: FakeWorld,
+) -> None:
+    party = Party(world)
+
+    def separate(request: SeparationRequest) -> None:
+        world.clock.wait(31)
+        request.watch.progress(0.6)  # due: 31 s after the start
+        world.clock.wait(29)
+        request.watch.progress(0.7)  # 29 s after the last line: not due
+        world.clock.wait(1)
+        request.watch.progress(0.8)  # due: 30 s after the last line
+
+    world.separator.during = separate
+    fetch(party)
+    assert work(party)
+    progress = [line for line in party.log if " %, about " in line]
+    assert len(progress) == 2
+    assert all(line.startswith("  separation: ") for line in progress)
+    first, second = (int(line.split(": ")[1].split(" %")[0]) for line in progress)
+    assert 0 < first < second < 100
+    assert party.log.index(progress[1]) + 1 == party.log.index("  separation: ran in 1m 01s")
+    assert party.troubles == []
+
+
+def test_a_song_whose_stages_are_quick_logs_no_progress_line(world: FakeWorld) -> None:
+    party = Party(world)
+    world.separator.during = lambda _request: world.clock.wait(29)
+    fetch(party)
+    assert work(party)
+    assert not [line for line in party.log if " %, about " in line]
 
 
 def test_a_song_that_fails_or_is_stopped_is_logged_with_its_end(world: FakeWorld) -> None:

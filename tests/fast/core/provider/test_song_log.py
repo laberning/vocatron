@@ -3,7 +3,13 @@
 import pytest
 
 from vocatron.core.provider.downloads import Failed, Finished, Result, Stopped
-from vocatron.core.provider.song_log import end_line, making_line
+from vocatron.core.provider.song_log import (
+    PROGRESS_EVERY,
+    end_line,
+    making_line,
+    progress_due,
+    progress_line,
+)
 
 
 def test_the_start_names_the_song_and_the_expected_time() -> None:
@@ -31,3 +37,16 @@ def test_the_end_says_what_became_of_the_song_and_how_long_it_took(
     result: Result, line: str
 ) -> None:
     assert end_line("Artist - Title", result, 185.0) == line
+
+
+def test_a_progress_line_names_the_stage_the_percent_of_the_song_and_the_time_left() -> None:
+    assert progress_line("separation", 0.45, 130.0) == "  separation: 45 %, about 2m 10s left"
+    assert progress_line("render", 0.0, 61.0) == "  render: 0 %, about 1m 01s left"
+    assert progress_line("render", 0.996, 0.4) == "  render: 100 %, about 0s left"
+
+
+def test_a_progress_line_is_due_thirty_seconds_after_the_last_line() -> None:
+    assert PROGRESS_EVERY == 30.0
+    assert not progress_due(100.0, 129.9)
+    assert progress_due(100.0, 130.0)
+    assert progress_due(100.0, 500.0)

@@ -84,6 +84,7 @@ _ACTION = "|".join(get_args(Action))
 SONG_LINE = re.compile(
     rf"making .+?( \(about {_TIME}\))?"
     rf"|  ({_STAGE}): ({_ACTION})( in {_TIME})?"
+    rf"|  ({_STAGE}): \d+ %, about {_TIME} left"
     rf"|made .+ in {_TIME}"
     rf"|failed .+ after {_TIME}: .+"
     rf"|stopped .+ after {_TIME}",
