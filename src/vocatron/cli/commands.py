@@ -45,6 +45,7 @@ from vocatron.core.status import EXIT_FAILED, EXIT_USAGE
 from vocatron.engines.protocols import DownloadError, LibraryError, Progress, SystemProbe
 from vocatron.stages.alignment import load_alignment
 from vocatron.stages.batch import Hooks, Options, StopFlag, run_batch
+from vocatron.stages.cdg import idle_stages
 from vocatron.stages.config import Config
 from vocatron.stages.doctor import run_checks
 from vocatron.stages.library import BATCH, ScanReport, scan, search
@@ -230,7 +231,8 @@ def _batch(songs: list[Song], config: Config, options: Options, edges: Edges) ->
     the work that was finished stays, and the song that was running shows as interrupted.
     """
     engines, console = edges.engines, edges.console
-    tracker = Tracker(engines, choose_display(console, log=edges.log), edges.clone / TIMINGS_FILE)
+    display = choose_display(console, log=edges.log, silent=idle_stages(config))
+    tracker = Tracker(engines, display, edges.clone / TIMINGS_FILE)
     hooks = Hooks(tracker, edges.stop, echo_to(console) if edges.log else None)
     started = engines.clock.monotonic()
     stopped = False

@@ -20,7 +20,7 @@ from vocatron.core.lyrics.document import SECOND_VOICE
 from vocatron.core.lyrics.file import LyricsFile
 from vocatron.core.lyrics.voices import source_of
 from vocatron.core.progress import format_duration, format_length
-from vocatron.core.status import ErrorInfo, SongStatus, StageOutcome, State, exit_code
+from vocatron.core.status import Action, ErrorInfo, SongStatus, State, exit_code
 
 Verdict = Literal["ok", "review", "failed"]
 SummaryState = Literal["ok", "review", "failed", "running", "interrupted", "not run"]
@@ -382,16 +382,51 @@ def report_text(rows: Sequence[SummaryRow], seconds: float, date: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def stage_line(stage: str, outcome: StageOutcome, seconds: float) -> str:
-    """Return the plain line of a finished stage: ``  separation: ran in 1m 12s``.
+WORK: dict[str, str] = {
+    "probe": "reading song file",
+    "lyrics": "getting lyrics",
+    "separation": "separating singing from music",
+    "tempo": "finding tempo",
+    "alignment": "timing words",
+    "syllables": "splitting syllables",
+    "layout": "arranging lines",
+    "render": "making video",
+    "cdg": "making CD+G",
+}
+"""What each stage does, in a few words for the console of a batch and the log of the provider
+server: who watches a song being made need not know the names of the stages. A test keeps it
+complete for the registry."""
+
+ENDED: dict[Action, str] = {
+    "ran": "done in",
+    "failed": "failed after",
+    "interrupted": "stopped after",
+    "outdated": "outdated after",
+}
+"""How a step ended, before its time; a skipped step took no time and is ``already done``."""
+
+
+def work_of(stage: str) -> str:
+    """Return what a stage does, in a few words; its name when it has no words yet."""
+    return WORK.get(stage, stage)
+
+
+def step_line(stage: str, action: Action, seconds: float) -> str:
+    """Return the plain line of a finished stage, named by what it does.
+
+    ``  separating singing from music: done in 1m 12s``.
+
+    One rule for the console of a batch and the log of the provider server.
 
     Args:
         stage: Name of the stage.
-        outcome: What happened to it.
+        action: What happened to it.
         seconds: How long it took; left out for a skipped stage, which took no time.
 
     Returns:
-        The line, indented under the line of its song.
+        The line, indented under the line of its song. A stage whose result was still current
+        from an earlier run is ``already done``.
     """
-    took = "" if outcome.action == "skipped" else f" in {format_duration(seconds)}"
-    return f"  {stage}: {outcome.action}{took}"
+    if action == "skipped":
+        return f"  {work_of(stage)}: already done"
+    return f"  {work_of(stage)}: {ENDED[action]} {format_duration(seconds)}"

@@ -54,14 +54,14 @@ from vocatron.core.provider.song_log import (
     making_line,
     progress_due,
     progress_line,
-    step_line,
 )
 from vocatron.core.provider.wire import FetchRequest
+from vocatron.core.report import step_line
 from vocatron.core.status import StageOutcome
 from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub, Subscription
 from vocatron.stages.batch import Hooks, StopFlag
-from vocatron.stages.cdg import CDG_STAGE, makes_cdg
+from vocatron.stages.cdg import idle_stages
 from vocatron.stages.library import library_file, refresh_track
 from vocatron.stages.progress import NullSink, load_timings
 from vocatron.stages.request import (
@@ -515,7 +515,7 @@ class Service:
         A song that is complete without any stage (its track was already there) is not logged.
         """
         started = self._now()
-        silent = frozenset() if makes_cdg(self._setup.config) else frozenset({CDG_STAGE})
+        silent = idle_stages(self._setup.config)
         sink = _SongLog(self._log, track.name, expected, self._now, silent)
         result = self._make(track, stop, sink)
         if sink.started or not isinstance(result, Finished):

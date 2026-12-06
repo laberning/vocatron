@@ -56,8 +56,8 @@ vocatron make ~/Music/party --profile neon --preset 16x9-1080
   settings it depends on are unchanged since it last ran: a second `make` on the same folder does
   nothing, and editing a stage file by hand re-runs only what follows it.
 - **Console:** on a terminal, a live line for the batch (songs done, percentage, time elapsed and
-  left) and one for the song in work (stage, its progress, time left), with the finished songs
-  above them. Without a terminal, one plain line per finished stage and song.
+  left) and one for the song in work (what is being done, its progress, time left), with the
+  finished songs above them. Without a terminal, one plain line per finished step and song.
 - **Summary:** every finished song gets one line (state, length, processing time, the shortened
   name, and the reasons or the error), cut to the width of the terminal; then a total follows. The
   same lines go, uncut, to `vocatron-report.txt` in the output folder.

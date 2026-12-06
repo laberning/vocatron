@@ -62,6 +62,15 @@ def makes_cdg(config: Config) -> bool:
     return "cdg" in config.outputs
 
 
+def idle_stages(config: Config) -> frozenset[str]:
+    """Return the stages that are part of every run but make nothing with ``config``.
+
+    The ``cdg`` stage without CD+G among the outputs. They get no line of their own where a
+    song that is made is shown.
+    """
+    return frozenset() if makes_cdg(config) else frozenset({CDG_STAGE})
+
+
 class CdgStage(TypedStage[CdgSettings]):
     """Writes the CD+G file and the MP3 of the song."""
 

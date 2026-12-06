@@ -11,8 +11,8 @@ from fakes.songs import FakeWorld
 from vocatron.core.library.track import item_id
 from vocatron.core.provider.auth import consumer_id
 from vocatron.core.provider.downloads import Download
-from vocatron.core.provider.song_log import ENDED, WORK
 from vocatron.core.provider.wire import FetchRequest
+from vocatron.core.report import ENDED, WORK
 from vocatron.engines.protocols import LibraryIndex
 from vocatron.provider.hub import Hub
 from vocatron.provider.service import Service

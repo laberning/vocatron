@@ -33,8 +33,8 @@ from fakes.provider import (
 from fakes.songs import FakeWorld
 from vocatron.core.library.track import item_id
 from vocatron.core.provider.downloads import Download
-from vocatron.core.provider.song_log import WORK
 from vocatron.core.provider.wire import FetchRequest
+from vocatron.core.report import WORK
 from vocatron.core.song import Tags
 from vocatron.engines.protocols import LibraryError, SeparationRequest
 from vocatron.provider import service
@@ -241,14 +241,14 @@ def test_the_step_that_makes_cd_g_is_logged_when_cd_g_is_made(world: FakeWorld) 
     world.renderer.during = lambda _request: world.clock.wait(40)  # a line is due after it
     fetch(party)
     assert work(party)
-    assert party.log[-2].startswith("  making the CD+G files: done in ")
+    assert party.log[-2].startswith("  making CD+G: done in ")
     assert party.troubles == []
     plain = Party(FakeWorld())
     plain.world.renderer.during = lambda _request: plain.world.clock.wait(40)
     fetch(plain)
     assert work(plain)
     assert not [line for line in plain.log if "CD+G" in line]  # also no progress line for it
-    assert plain.log[-2].startswith("  making the video: done in ")
+    assert plain.log[-2].startswith("  making video: done in ")
 
 
 def test_a_stage_that_takes_long_logs_how_far_the_song_is_every_thirty_seconds(
@@ -263,7 +263,7 @@ def test_a_stage_that_takes_long_logs_how_far_the_song_is_every_thirty_seconds(
     assert len(progress) == 1
     # After its 40 s the fake separator reports only that it is through, which is not logged
     # (its own line follows), so the line that is due comes with the next stage that works.
-    assert progress[0].startswith("  finding the tempo: ") and progress[0].endswith(" left")
+    assert progress[0].startswith("  finding tempo: ") and progress[0].endswith(" left")
     assert 0 < int(progress[0].split(": ")[1].split(" %")[0]) < 100
     assert party.log.index(progress[0]) == party.log.index(f"  {SUNG}: done in 40s") + 1
     assert party.troubles == []

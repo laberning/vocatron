@@ -121,8 +121,8 @@ def test_a_second_run_skips_everything_and_force_runs_everything(library: FakeWo
     runs = len(library.renderer.requests)
     _, again = make(library)
     assert len(library.renderer.requests) == runs == 2
-    assert again.out.getvalue().count("separation: skipped") == 2
-    assert "ran" not in again.out.getvalue().replace("ran in", "").replace("rank", "")
+    assert again.out.getvalue().count("separating singing from music: already done") == 2
+    assert "done in" not in again.out.getvalue()
     make(library, force=True)
     assert len(library.renderer.requests) == 2 * runs
     assert len(library.separator.requests) == 4
@@ -304,7 +304,19 @@ def test_without_a_terminal_the_output_is_plain_lines(library: FakeWorld) -> Non
     out = streams.out.getvalue()
     assert "\x1b" not in out
     assert "[1/3] Volkslied - Entchen ..." in out
-    assert "  separation: ran in 2m 05s" in out
+    assert "  separating singing from music: done in 2m 05s" in out
+    assert "CD+G" not in out  # no CD+G is made: its stage gets no line
+
+
+def test_without_a_terminal_the_step_that_makes_cd_g_has_its_line_when_cd_g_is_made(
+    world: FakeWorld,
+) -> None:
+    world.add_song(MUSIC / "a.mp3", tags=Tags("Volkslied", "Entchen", 185), lyrics=ENTCHEN)
+    world.store.add(Path("/work/vocatron.yaml"), b"outputs: [mp4, cdg]\n")
+    streams = Streams(world)
+    assert run_make(MUSIC, output=None, config_file=None, edges=streams.edges) == 0
+    out = streams.out.getvalue().splitlines()
+    assert out.index("  making video: done in 0s") + 1 == out.index("  making CD+G: done in 0s")
 
 
 def test_on_a_terminal_the_batch_is_shown_live_and_the_summary_stays(library: FakeWorld) -> None:
@@ -345,7 +357,7 @@ def test_the_log_option_follows_the_whole_song_log_instead_of_the_stage_lines(
     summary = summary_line("\n".join(out), "ok", "Volkslied - Entchen")
     assert summary is not None
     assert at(song, " render: done") < out.index(summary)  # then its summary
-    assert not any(line.startswith("  separation: ran in") for line in out)
+    assert not any(line.startswith("  separating singing from music: done in") for line in out)
 
 
 def test_a_run_that_stops_before_the_end_leaves_the_report_file_alone(library: FakeWorld) -> None:
