@@ -13,7 +13,7 @@ from starlette.testclient import TestClient
 
 from fakes.songs import FakeWorld
 from vocatron.core.library.track import Track, item_id
-from vocatron.core.provider.wire import MAX_LINE
+from vocatron.core.provider.wire import MAX_LINE, MAX_TEXT
 from vocatron.provider.app import create_app
 from vocatron.stages.config import Config
 from vocatron.stages.library import library_file
@@ -110,7 +110,7 @@ def test_at_most_50_results_are_sent() -> None:
 
 def test_a_long_answer_is_split_into_lines_within_64_kib() -> None:
     long_title = "t" * 1000
-    tracks = [make_track(i, f"common {long_title}") for i in range(50)]
+    tracks = [make_track(i, f"common {i} {long_title}") for i in range(50)]
     # the icon address counts in every result: a long public address makes the line pass the limit
     client = client_with(tracks, public_url="https://karaoke.example/" + "p" * 1500)
     response = client.post(PATH, json={"query": "common"}, headers=KEY)
@@ -177,3 +177,34 @@ def test_a_search_is_a_post_only() -> None:
     response = client_with([]).get(PATH, headers=KEY)
     assert response.status_code == 405
     assert response.headers["content-type"].startswith("text/plain")
+
+
+def test_copies_of_one_recording_are_found_once_and_other_versions_by_their_folder() -> None:
+    tracks = [
+        make_track(1, "Moonlight Waltz", path="Hits/waltz.mp3", id=item_id("Hits/waltz.mp3")),
+        make_track(2, "Moonlight Waltz", path="Best/waltz.mp3", id=item_id("Best/waltz.mp3")),
+        make_track(
+            3,
+            "Moonlight Waltz",
+            path="Live/waltz.mp3",
+            id=item_id("Live/waltz.mp3"),
+            duration=301.0,
+        ),
+    ]
+    (line,) = lines_of(client_with(tracks).post(PATH, json={"query": "moon"}, headers=KEY))
+    assert sorted((r["id"], r["title"]) for r in line) == sorted(
+        [
+            (item_id("Best/waltz.mp3"), "Moonlight Waltz (Best)"),
+            (item_id("Live/waltz.mp3"), "Moonlight Waltz (Live)"),
+        ]
+    )
+
+
+def test_a_marked_title_over_the_limit_falls_back_to_the_plain_title() -> None:
+    title = "common " + "t" * (MAX_TEXT - 10)
+    tracks = [
+        make_track(1, title, path="A/s.mp3", id=item_id("A/s.mp3")),
+        make_track(2, title, path="B/s.mp3", id=item_id("B/s.mp3"), duration=301.0),
+    ]
+    (line,) = lines_of(client_with(tracks).post(PATH, json={"query": "common"}, headers=KEY))
+    assert [r["title"] for r in line] == [title, title]

@@ -57,7 +57,10 @@ Option 1.
   waiting or running has no work behind it; the next fetch starts it again, as the description
   asks.
 - **Search results** name one source, `Vocatron`, with the length of the song, at most 50 per
-  search, in one line unless the line limit splits it.
+  search, in one line unless the line limit splits it. The party server shows a result by title,
+  artist and length only, so copies of a song with the same artist and title are shown once
+  when their lengths lie within 2 seconds (one recording), and otherwise each with the name of
+  its folder (else of its file, else its path) after the title.
 - **The icon** is the Vocatron mark, served without a key outside `/api`; its address is built
   from `provider.public_url`, else from the address the server listens on.
 - **Streams.** A status stream sends its headers at once and a comment line every 15 seconds

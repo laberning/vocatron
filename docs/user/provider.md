@@ -144,6 +144,15 @@ A search finds the songs whose artist or title begins with every word of the que
 regard to case and accents. Each result carries the artist, the title, the length in whole
 seconds when the file says it, the source `Vocatron` and the icon. At most 50 results are sent.
 
+The party server shows a result by its title, artist and length only, so copies of a song with
+the same artist and title would look alike. Copies whose lengths lie within 2 seconds of each
+other are the same recording: only the first found is shown. Copies of different length (or of
+unknown length) are versions: each is shown, with the name of its folder after the title, for
+example `Happy Now (Live 2019)`. Where the folder does not tell them apart (or would make the
+result look like another one), the file name is used, and where that does not either, the path
+within the music folder. A title that would get
+too long with its folder is shown as it is.
+
 A song appears whether or not it has lyrics. One without lyrics fails when a singer picks it.
 
 The icon is a link that the browsers of the singers load. It is built from `provider.public_url`,

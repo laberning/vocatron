@@ -41,6 +41,7 @@ WORDS = frozenset(
         "commands",
         "config",
         "console",
+        "copies",
         "copy",
         "core",
         "ctc",

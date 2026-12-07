@@ -219,3 +219,10 @@ def test_the_default_limit_is_the_protocol_limit() -> None:
     lines = list(result_lines(results))
     assert len(lines) > 1
     assert all(len(line) <= MAX_LINE for line in lines)
+
+
+def test_a_result_may_show_a_title_other_than_the_tracks_own() -> None:
+    found = to_result(track(), ICON, "Invented Song (Live)")
+    assert found is not None
+    assert found.title == "Invented Song (Live)"
+    assert found.id == track().id

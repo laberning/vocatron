@@ -25,6 +25,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from vocatron.core.logo import symbol_svg
 from vocatron.core.provider.auth import identify
+from vocatron.core.provider.copies import distinct
 from vocatron.core.provider.downloads import Download, parse_since, to_event
 from vocatron.core.provider.events import KEEPALIVE, KEEPALIVE_SECONDS, sse_event
 from vocatron.core.provider.lines import MAX_RESULTS, result_lines, to_result
@@ -94,7 +95,12 @@ BAD_SEARCH = 'The body must be a JSON object with a "query" that is a string wit
 
 
 async def _search(request: Request) -> Response:
-    """Answer ``POST /api/song/v0/search``: the matching songs as NDJSON, or ``400``."""
+    """Answer ``POST /api/song/v0/search``: the matching songs as NDJSON, or ``400``.
+
+    Copies of one recording are shown once, other copies with the same artist and title are told
+    apart by a marker in the title (``distinct``); a marked title that would break the limit of
+    the wire falls back to the plain one.
+    """
     try:
         query = SearchRequest.model_validate_json(await request.body()).query
     except ValidationError:
@@ -104,7 +110,11 @@ async def _search(request: Request) -> Response:
         search_indexed, setup.folder, setup.config, setup.engines, query, MAX_RESULTS
     )
     icon: str = request.app.state.icon_url
-    found = [result for track in tracks if (result := to_result(track, icon)) is not None]
+    found = [
+        result
+        for track, title in distinct(tracks)
+        if (result := to_result(track, icon, title) or to_result(track, icon)) is not None
+    ]
     return StreamingResponse(
         result_lines(found),
         media_type="application/x-ndjson",

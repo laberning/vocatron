@@ -42,12 +42,13 @@ def length_in_seconds(duration: float) -> int:
     return max(1, nearest)
 
 
-def to_result(track: Track, icon_url: str) -> SearchResult | None:
+def to_result(track: Track, icon_url: str, title: str | None = None) -> SearchResult | None:
     """Return the search result of ``track``, or ``None`` when a field would break its limit.
 
     Args:
         track: A song of the index.
         icon_url: The address of the icon of the source.
+        title: The title to show, when it is not the track's own (``core.provider.copies``).
 
     Returns:
         The result with the source ``Vocatron``; no artist is an empty one, and the length is
@@ -61,7 +62,7 @@ def to_result(track: Track, icon_url: str) -> SearchResult | None:
     try:
         return SearchResult(
             id=track.id,
-            title=track.title,
+            title=track.title if title is None else title,
             artist=track.artist or "",
             source=PROVIDER_NAME,
             iconUrl=icon_url,
