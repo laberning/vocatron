@@ -86,13 +86,47 @@ def test_the_slow_lookups_of_a_fetch_are_made_without_the_lock(
 
         monkeypatch.setattr(service, name, wrapper)
 
-    for name in ("plan_requested", "still_handed_over", "refresh_track"):
+    for name in ("plan_requested", "still_handed_over", "refresh_track", "track_there"):
         watch(name)
     fetch(party)
     work(party)
     fetch(party, timestamp=200)  # a complete download: its track is looked at
     assert party.hub.of(ALPHA)[-1].status == "complete"
+    assert [d.status for d in snapshot(party)] == ["complete"]  # and by the snapshot too
     assert locked == []
+
+
+@pytest.mark.parametrize("made", [False, True])
+def test_a_fetch_between_the_snapshot_and_its_look_at_the_track_ends_in_the_state_of_now(
+    world: FakeWorld, monkeypatch: pytest.MonkeyPatch, made: bool
+) -> None:
+    """The track is deleted; the consumer asks again (and the song is made) before the look."""
+
+    async def scenario() -> None:
+        party = Party(world)
+        fetch(party)
+        assert work(party)
+        world.store.delete(HANDOVER / "Artist - Title.mp4")
+
+        def meanwhile() -> None:
+            assert fetch(party, timestamp=200)  # the track is gone: the song is made again
+            if made:
+                assert work(party)
+
+        interleave(monkeypatch, "track_there", meanwhile)
+        downloads, stream = party.service.open_stream(ALPHA, None, asyncio.get_running_loop())
+        try:
+            seen = [(d.status, d.timestamp) for d in downloads]
+            while not seen or seen[-1] != ("complete" if made else "pending", 200):
+                event = await stream.next(1)
+                assert event is not None
+                seen.append((event.status, event.timestamp))
+        finally:
+            stream.close()
+        # the stale complete is left out unless the track is back; the feed carries what follows
+        assert seen[0] == (("complete", 100) if made else ("pending", 200))
+
+    asyncio.run(asyncio.wait_for(scenario(), 5))
 
 
 def test_a_shutdown_that_comes_while_the_worker_takes_a_song_stops_that_song(

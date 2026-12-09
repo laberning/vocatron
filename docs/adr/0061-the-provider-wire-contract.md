@@ -64,7 +64,9 @@ Option 1.
 - **The icon** is the Vocatron mark, served without a key outside `/api`; its address is built
   from `provider.public_url`, else from the address the server listens on.
 - **Streams.** A status stream sends its headers at once and a comment line every 15 seconds
-  while nothing else is sent.
+  while nothing else is sent. Its snapshot leaves out a complete download whose track is no
+  longer in the hand-over folder (deleted by hand): the consumer asks again for a song it
+  misses, and the fetch makes it again.
 - **A change of the API.** A new version is implemented next to version 0 and offered in the
   discovery; version 0 goes when the party server no longer speaks it. A change of the
   description of version 0 moves the pin with a new ADR.

@@ -245,7 +245,7 @@ does for `vocatron make`; the next start goes on from there.
 | `GET /api/auth/v0` | `204` for a valid key, else `401`. |
 | `POST /api/song/v0/items/<id>/fetch` | The body is a JSON object with a `timestamp` (a number of at least 0) and, optionally, a `meta` object of at most 4 KiB. `202` with an empty body; `400` for a bad body; `404` for an item the server does not know (also one whose audio file is gone). The state arrives on the status stream. |
 | `POST /api/song/v0/items/<id>/cancel` | `202`; `404` when the key has no download of the item. |
-| `GET /api/song/v0/status?since=<number>` | Server-sent events: first a snapshot of the downloads of the key (those with a timestamp of at least `since`, all without it), then each change; a comment line every 15 seconds while nothing else is sent. A key never sees the downloads of another. |
+| `GET /api/song/v0/status?since=<number>` | Server-sent events: first a snapshot of the downloads of the key (those with a timestamp of at least `since`, all without it), then each change; a comment line every 15 seconds while nothing else is sent. A key never sees the downloads of another. A complete download whose track was deleted from the hand-over folder is left out of the snapshot. |
 | `POST /api/song/v0/search` | The body is a JSON object with a `query`. The answer is `application/x-ndjson`: lines of JSON arrays of results, none over 64 KiB, at most 50 results in all. `400` as plain text for a body without a usable `query`; `401` without a valid key. |
 | Any other path under `/api` | A valid key is needed first (`401` otherwise); then the answer of that path. |
 | `GET /icon.svg` | The Vocatron mark, without a key. |

@@ -676,6 +676,36 @@ def test_no_event_is_lost_or_doubled_between_the_snapshot_and_the_live_events(
     asyncio.run(asyncio.wait_for(scenario(), 5))
 
 
+def test_a_complete_download_whose_track_was_deleted_by_hand_is_left_out_of_the_snapshot(
+    world: FakeWorld,
+) -> None:
+    party = Party(world, SONG_NAME, OTHER)
+    fetch(party, ALPHA, SONG_ID)
+    fetch(party, ALPHA, OTHER_ID)
+    assert work(party) and work(party)
+    assert sorted((d.item, d.status) for d in snapshot(party)) == sorted(
+        [(SONG_ID, "complete"), (OTHER_ID, "complete")]
+    )
+    world.store.delete(HANDOVER / "Artist - Title.mp4")
+    assert [(d.item, d.status) for d in snapshot(party)] == [(OTHER_ID, "complete")]
+    assert party.hub.states(ALPHA, SONG_ID)[-1] == "complete"  # nothing new is sent for it
+    fetch(party, ALPHA, SONG_ID, timestamp=200)  # the consumer asks again: it is made again
+    assert work(party)
+    assert sorted((d.item, d.status) for d in snapshot(party)) == sorted(
+        [(SONG_ID, "complete"), (OTHER_ID, "complete")]
+    )
+
+
+def test_a_download_that_is_not_complete_stays_in_the_snapshot_without_a_track(
+    world: FakeWorld,
+) -> None:
+    party = Party(world)
+    world.separator.during = canceller(party, ALPHA)
+    fetch(party)
+    assert work(party)
+    assert [d.status for d in snapshot(party)] == ["canceled"]
+
+
 def test_the_snapshot_carries_the_estimate_of_the_moment_and_none_for_work_a_restart_lost(
     world: FakeWorld,
 ) -> None:

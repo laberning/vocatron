@@ -419,6 +419,16 @@ def in_stream(download: Download, since: float | None) -> bool:
     return since is None or download.timestamp >= since
 
 
+def needs_its_track(download: Download) -> bool:
+    """Say whether a snapshot shows ``download`` only while its track is in the hand-over folder.
+
+    That is a complete download: its ``path`` names the track, and once the track is deleted by
+    hand what it says is no longer true. The consumer asks again for a song it misses, and the
+    fetch makes the song again. A download in any other state names no track and is always shown.
+    """
+    return download.status == "complete"
+
+
 def thin(previous: Sent | None, now: float, download: Download) -> bool:
     """Say whether a progress event of ``download`` at ``now`` is sent.
 

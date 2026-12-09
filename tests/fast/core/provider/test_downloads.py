@@ -27,6 +27,7 @@ from vocatron.core.provider.downloads import (
     estimated,
     held_for,
     in_stream,
+    needs_its_track,
     on_cancel,
     on_fetch,
     on_progress,
@@ -381,6 +382,22 @@ def test_a_stream_shows_the_downloads_with_a_timestamp_from_since_on(
     timestamp: float, since: float | None, shown: bool
 ) -> None:
     assert in_stream(download(timestamp=timestamp), since) is shown
+
+
+@pytest.mark.parametrize(
+    ("status", "needs"),
+    [
+        ("pending", False),
+        ("downloading", False),
+        ("complete", True),
+        ("error", False),
+        ("canceled", False),
+    ],
+)
+def test_only_a_complete_download_is_shown_in_a_snapshot_only_while_its_track_is_there(
+    status: str, needs: bool
+) -> None:
+    assert needs_its_track(download(status)) is needs
 
 
 @pytest.mark.parametrize(

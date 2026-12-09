@@ -146,9 +146,18 @@ def still_handed_over(
         handover: The hand-over folder.
         store: Looks whether the track is still there.
     """
-    return record is not None and made_before(
-        record, track, track_exists=store.kind(handover / record.file) == "file"
-    )
+    return made_before(record, track, track_exists=track_there(record, handover, store))
+
+
+def track_there(record: HandedOver | None, handover: Path, store: FileStore) -> bool:
+    """Say whether the track of a recorded hand-over is still in the hand-over folder.
+
+    Args:
+        record: The hand-over of the song recorded in the library index, or ``None`` (no track).
+        handover: The hand-over folder.
+        store: Looks whether the track is there.
+    """
+    return record is not None and store.kind(handover / record.file) == "file"
 
 
 def plan_requested(

@@ -16,6 +16,7 @@ import asyncio
 import threading
 from collections.abc import Callable
 from functools import partial
+from pathlib import Path
 from typing import override
 
 from pydantic import ValidationError
@@ -36,6 +37,7 @@ from vocatron.core.provider.downloads import (
     estimated,
     held_for,
     in_stream,
+    needs_its_track,
     on_cancel,
     on_fetch,
     on_result,
@@ -58,7 +60,7 @@ from vocatron.core.provider.song_log import (
 from vocatron.core.provider.wire import FetchRequest
 from vocatron.core.report import step_line
 from vocatron.core.status import StageOutcome
-from vocatron.engines.protocols import LibraryIndex
+from vocatron.engines.protocols import FileStore, LibraryIndex
 from vocatron.provider.hub import Hub, Subscription
 from vocatron.stages.batch import Hooks, StopFlag
 from vocatron.stages.cdg import idle_stages
@@ -73,6 +75,7 @@ from vocatron.stages.request import (
     make_requested,
     plan_requested,
     still_handed_over,
+    track_there,
 )
 from vocatron.stages.serve import ServerSetup
 
@@ -282,7 +285,11 @@ class Service:
         """Open a status stream of ``consumer``: its snapshot and the feed of what follows.
 
         Both are made under the lock, so no event is lost or doubled between them. The caller
-        closes the feed when the stream ends.
+        closes the feed when the stream ends. A download that ``needs_its_track`` (a complete
+        one) is left out of the snapshot when its track is no longer in the hand-over folder
+        (deleted by hand). The record of the track is read under the lock and the folder is
+        looked at after it: an event of a fetch that comes in between is on the feed, so the
+        consumer still ends with the state of now.
 
         Returns:
             The downloads of the consumer with ``timestamp >= since``, each with an estimate made
@@ -291,8 +298,16 @@ class Service:
         with self._lock:
             feed = self._hub.subscribe(consumer, since, loop)
             index = self._index()
-            stored: list[Download] = [] if index is None else index.downloads_of(consumer)
-            return [self._fresh(d) for d in stored if in_stream(d, since)], feed
+            if index is None:
+                return [], feed
+            stored = index.downloads_of(consumer)
+            shown = [self._fresh(d) for d in stored if in_stream(d, since)]
+            records = {d.item: index.handed_over(d.item) for d in shown if needs_its_track(d)}
+        if not records:
+            return shown, feed
+        handover, store = self._handover()
+        there = {item: track_there(record, handover, store) for item, record in records.items()}
+        return [d for d in shown if there.get(d.item, True)], feed
 
     # ---- the worker
 
@@ -491,10 +506,14 @@ class Service:
 
         Called without the lock: it looks at the hand-over folder.
         """
+        handover, store = self._handover()
+        return still_handed_over(record, track, handover, store)
+
+    def _handover(self) -> tuple[Path, FileStore]:
+        """Return the hand-over folder and the store that looks into it."""
         setup = self._setup
         store = setup.engines.store
-        handover = handover_folder(setup.folder, setup.config, store)
-        return still_handed_over(record, track, handover, store)
+        return handover_folder(setup.folder, setup.config, store), store
 
     def _timings(self) -> Timings:
         """Return the learnt speeds of this machine as they are now (the defaults without any)."""
