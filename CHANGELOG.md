@@ -95,6 +95,24 @@ German and English songs are supported.
 - `vocatron profiles`, `vocatron models` and `vocatron doctor` list the looks and the models and
   check that the machine is ready.
 
+### Song provider for Karaoke Eternal
+
+- `vocatron serve <folder>` runs a song provider for the Karaoke Eternal party server (song provider
+  API v0): a search finds the songs of the music folder by artist and title, a picked song is made
+  on request, one at a time, with its progress and waiting time, and the finished MP4 is handed
+  over in a media folder of the party server (`provider.handover`, `provider.consumer_path` when
+  the party server sees it under another path).
+- One API key per party server (`provider.keys` or `VOCATRON_PROVIDER_KEYS`); without a key only on
+  a loopback address.
+- Downloads survive a restart of either side; a song whose track is still in the hand-over folder
+  is answered at once, and one whose track was deleted is made again.
+- Copies of one recording show once in a search, other versions with their folder after the title.
+- The console of the server tells the story of each song: its steps, how far it is every 30
+  seconds, and how it ended.
+- `vocatron library scan` and `vocatron library search` index and search a music folder; the
+  server and these commands keep their files in a state folder of their own and write nothing into
+  the music folder.
+
 ### Installation
 
 - `make setup` creates the environment, installs PyTorch (CUDA or CPU) and checks ffmpeg and

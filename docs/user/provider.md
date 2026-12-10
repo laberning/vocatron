@@ -10,6 +10,97 @@ A singer searches on the party server, picks a song of the music folder, and a f
 sings it: Vocatron makes the karaoke track when it is picked, shows the progress and the waiting
 time to the party server, and hands the finished MP4 over in a folder the party server watches.
 
+## Setting it up
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+    S([singer]) -->|search, pick| KE[Karaoke Eternal]
+    KE -->|search, fetch, status| V[vocatron serve]
+    V -->|reads| M[(music folder)]
+    V ==>|finished MP4| H[(hand-over folder)]
+    H -.->|media scan| KE
+```
+
+Setting it up takes five steps, each explained below:
+
+1. Create a **hand-over folder** that Karaoke Eternal can read, and set `provider.handover` in
+   `vocatron.yaml`, which Vocatron reads from the current folder (or give the file with
+   `--config`, see [Configuration](config.md#provider)).
+2. Make a **key** (not needed when both run on one machine) and start `vocatron serve` on your
+   music folder.
+3. In Karaoke Eternal, add the hand-over folder under **Media Folders**.
+4. In Karaoke Eternal, add Vocatron under **Providers**, with its address and the key.
+5. Search for a song of your music folder and pick it.
+
+### On one machine
+
+Both programs run on the same computer and see the hand-over folder under the same path, so
+`provider.consumer_path` is not needed, and on `127.0.0.1` not even a key:
+
+```yaml
+# vocatron.yaml
+provider:
+  handover: /srv/karaoke/vocatron
+```
+
+```sh
+vocatron serve ~/Music/party
+```
+
+In Karaoke Eternal add `/srv/karaoke/vocatron` as a media folder, and `http://127.0.0.1:8377` as
+the provider. The icon of the provider is then loaded from `127.0.0.1` too, which only a browser
+on this computer reaches: the phones of the singers show the results without it. To show it
+there, listen on the network as in the next section (with a key and `provider.public_url`).
+
+### With Karaoke Eternal in a container
+
+Karaoke Eternal runs in a container and sees the shared folder under another path; Vocatron runs on
+the host (it needs the GPU). Mount the hand-over folder into the container, tell Vocatron the path
+the container sees, listen on an address the container reaches, and set a key, which is needed
+on any address but loopback:
+
+```yaml
+# vocatron.yaml
+provider:
+  handover: /srv/karaoke/vocatron       # the folder on the host
+  consumer_path: /media/vocatron        # the same folder inside the container
+  host: 0.0.0.0
+  public_url: http://192.168.1.20:8377  # where browsers reach it: the icon is loaded from here
+```
+
+Create the folder before the container starts, as the user that runs Vocatron, so that
+Vocatron may write into it (`mkdir -p /srv/karaoke/vocatron`); a folder the container runtime
+creates for a missing mount may belong to another user.
+
+```yaml
+# the volumes of the Karaoke Eternal container
+volumes:
+  - /srv/karaoke/vocatron:/media/vocatron
+```
+
+```sh
+export VOCATRON_PROVIDER_KEYS="$(openssl rand -hex 32)"
+echo "$VOCATRON_PROVIDER_KEYS"         # the key to enter in Karaoke Eternal
+vocatron serve ~/Music/party
+```
+
+In Karaoke Eternal add `/media/vocatron` as a media folder, and the host's address as the provider,
+for example `http://192.168.1.20:8377` (or `http://host.docker.internal:8377` where the container
+runtime offers that name). `0.0.0.0` makes Vocatron reachable from your whole network, which the
+key protects; a firewall rule that lets only the container in is better still.
+
+### Over https
+
+When the singers open Karaoke Eternal over `https`, their browsers load the icon of the provider
+from the address in `provider.public_url`. Put Vocatron behind the same proxy, under an `https`
+address, and set that address there; an `http` icon on an `https` page is blocked or shown as
+insecure by most browsers. The requests of Karaoke Eternal itself may stay on the inner `http`
+address.
+
 ## Install the part
 
 A clone of the repository has everything the server needs: `make setup` installs its two
@@ -77,10 +168,14 @@ Keys come from `provider.keys` in the configuration file and from the environmen
 
 ## Add it to Karaoke Eternal
 
-In Karaoke Eternal, add a song provider: its address is the address Vocatron listens on (for
-example `http://192.168.1.20:8377`) and the key is one of yours. Karaoke Eternal calls `GET /api`
-to see who answers and `GET /api/auth/v0` to check the key; it shows the provider as connected
-when both succeed. A wrong key is refused with `401`.
+Sign in to Karaoke Eternal as an admin and open **Account**. Under **Preferences**:
+
+- **Media Folders:** add the hand-over folder, under the path Karaoke Eternal sees it (the
+  `provider.consumer_path`, if you set one). Karaoke Eternal finds every finished track there.
+- **Providers:** add a song provider. Its address is the address Vocatron listens on (for
+  example `http://192.168.1.20:8377`) and the key is one of yours. Karaoke Eternal calls
+  `GET /api` to see who answers and `GET /api/auth/v0` to check the key; it shows the provider
+  as connected when both succeed. A wrong key is refused with `401`.
 
 Behind a proxy or a published container port, set `provider.public_url` to the address a browser
 reaches the server under, for example `https://karaoke.example/vocatron`: the icon of the

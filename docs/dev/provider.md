@@ -114,6 +114,26 @@ change of that pin, and the pin belongs to the description fixed in
 `tests/slow/test_serve_real.py` starts the real command on a free port, makes the requests over a
 socket, and stops it with `SIGINT` and `SIGTERM` (exit code 0); a taken port ends it with 1.
 
+### What a trial with Karaoke Eternal taught
+
+The provider was tried from search to singing with a real Karaoke Eternal. The contract held; what
+the trial changed was about how things look and what the log tells:
+
+- **Lengths in whole seconds.** The party server prints the seconds of a length as they come, so
+  a fraction showed as a long decimal. Lengths go out as whole seconds (`length_in_seconds`), and
+  every length that is shown rounds the same way (`nearest_second`).
+- **Copies of one song.** A result is shown by title, artist and length only, so copies with the
+  same tags looked alike. One recording is shown once, versions get a marker
+  (`core.provider.copies`), and 100 matches are read so the answer still has 50 results.
+- **A deleted track.** A host may delete a track from the hand-over folder by hand. The snapshot
+  of a stream leaves such a `complete` download out (`needs_its_track`); the party server then
+  asks again, and the fetch makes the song again.
+- **The log.** Whoever runs the party reads the console of the server: it names each step of a
+  song in a few words, with a progress line every 30 seconds (`core.provider.song_log`, `WORK`
+  and `step_line` in `core.report`).
+- **Not ours to fix.** Two words of an online lyrics text can come joined, as the source has them;
+  a lyrics file next to the song corrects it.
+
 ## The downloads
 
 A download is one consumer's request for one item (ADR-0061). The rules are pure functions in

@@ -32,6 +32,8 @@ need some manual tuning.
 - **MP4 video**, and CD+G (MP3+G) for karaoke players when you turn it on.
 - **A verdict per song:** `ok`, `review` or `failed`, with the reason.
 - **Fix the lyrics, run again:** only what changed is made again.
+- **A song provider for [Karaoke Eternal](https://www.karaoke-eternal.com/):** singers search your
+  music folder at the party and pick any song; it is made on request and lands in the queue.
 - **German and English** songs; MIT licensed.
 
 ## Quick start
@@ -114,6 +116,7 @@ A German song works the same way: the freely licensed Systemabsturz "Verdächtig
 | [Installation](docs/user/install.md) | Requirements, setup, models, first track, troubleshooting |
 | [Everyday use](docs/user/everyday.md) | The workflow from folder to summary |
 | [Looks](docs/user/looks.md) | The ten looks, with pictures |
+| [The song provider](docs/user/provider.md) | Serve your music folder to Karaoke Eternal, songs made on request |
 | [FAQ and known limits](docs/user/faq.md) | Questions and what Vocatron does not do |
 | [Architecture](docs/dev/architecture.md), [decisions](docs/adr/README.md) | How it is built |
 
