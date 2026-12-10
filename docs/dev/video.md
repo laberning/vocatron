@@ -102,8 +102,8 @@ renderer put `adelay` (milliseconds, all channels) in the decoding step of the a
 M4A, and the MP4 that copies it, start with silence (`delay_args`; nothing is added at 0, so a song
 without an intro keeps its commands). The FLAC export is copied at lead 0 and encoded again with
 the delay otherwise (`flac_export_command`). `enhanced_lrc(offset=lead)` shifts the tags and the
-`length` of the `.lrc`. The stems, `lyrics.json`, `syllables.json` and the user's lyrics file are
-never shifted.
+`length` of the `.lrc` (written by `format_length`, halves up like every length that is shown).
+The stems, `lyrics.json`, `syllables.json` and the user's lyrics file are never shifted.
 
 The export is off by default (`audio.export: none`, ADR-0048). When the render stage runs,
 `delete_stale_exports` deletes a `.m4a` or `.flac` that the previous `render.json` lists and the new

@@ -163,3 +163,10 @@ def test_a_second_voice_line_with_a_mark_of_its_own_keeps_both_marks() -> None:
     document = parse(text, "lrc")
     assert [line.voice for line in document.lines] == [1, 2]
     assert resolve_singers(document.lines)[1].singers == "3"
+
+
+def test_the_length_tag_rounds_a_half_second_up_as_every_shown_length() -> None:
+    assert "[length: 4:29]" in enhanced_lrc(
+        SONG.words, SONG.lines, Heading("T", None, 262.5), {}, offset=6.0
+    )
+    assert "[length: 0:03]" in enhanced_lrc(SONG.words, SONG.lines, Heading("T", None, 2.5), {})
