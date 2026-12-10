@@ -12,6 +12,7 @@ from collections.abc import Iterable, Iterator
 from pydantic import ValidationError
 
 from vocatron.core.library.track import Track
+from vocatron.core.progress import nearest_second
 from vocatron.core.provider.serving import PROVIDER_NAME
 from vocatron.core.provider.wire import MAX_LINE, SearchResult
 
@@ -24,16 +25,14 @@ of one recording are merged and songs that break a field limit are left out."""
 
 _OPEN, _CLOSE, _SEPARATOR, _NEWLINE = b"[", b"]", b",", b"\n"
 _FRAME = len(_OPEN) + len(_CLOSE) + len(_NEWLINE)
-_HALF = 0.5  # seconds; a fraction of a length from here up rounds to the next second
 
 
 def length_in_seconds(duration: float) -> int:
     """Return a positive, finite length in whole seconds, as the consumer shows it.
 
     The consumer prints the seconds of a length as they come, so a fraction would show as a
-    long decimal. Halves round up, and a length under half a second stays one second: zero
-    would not be a length to the consumer. Exact for every float: the fraction is taken apart
-    from the whole seconds, never added to them.
+    long decimal. The seconds are those of ``nearest_second`` (halves round up), and a length
+    under half a second stays one second: zero would not be a length to the consumer.
 
     Args:
         duration: A length in seconds, finite and above zero.
@@ -41,9 +40,7 @@ def length_in_seconds(duration: float) -> int:
     Returns:
         The nearest whole number of seconds, at least 1.
     """
-    whole = math.floor(duration)
-    nearest = whole + 1 if duration - whole >= _HALF else whole
-    return max(1, nearest)
+    return max(1, nearest_second(duration))
 
 
 def to_result(track: Track, icon_url: str, title: str | None = None) -> SearchResult | None:

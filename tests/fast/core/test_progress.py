@@ -1,6 +1,7 @@
 """Stage 1: the estimate of the time left, the learnt speeds, and the formats of times."""
 
 from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 
 import pytest
 from hypothesis import given
@@ -21,6 +22,7 @@ from vocatron.core.progress import (
     fraction_done,
     is_fresh,
     learn,
+    nearest_second,
     percent,
     progress_text,
     song_left,
@@ -203,3 +205,15 @@ def test_work_with_no_time_planned_is_not_started() -> None:
     assert fraction_done(25.0, 100.0) == 0.75
     assert fraction_done(-3.0, 10.0) == 1.0  # clamped
     assert fraction_done(30.0, 10.0) == 0.0
+
+
+def test_a_length_shows_its_nearest_second_with_halves_rounded_up() -> None:
+    assert [format_length(s) for s in (0.5, 2.5, 268.5, 268.49)] == ["0:01", "0:03", "4:29", "4:28"]
+    assert [nearest_second(s) for s in (0.0, 0.5, 1.5, 2.5, 2.4999)] == [0, 1, 2, 3, 2]
+
+
+@given(st.floats(min_value=0.0, max_value=1e15, allow_nan=False))
+def test_the_nearest_second_is_at_most_half_a_second_away_with_halves_up(seconds: float) -> None:
+    exact = Fraction(seconds)
+    nearest = nearest_second(seconds)
+    assert nearest - Fraction(1, 2) <= exact < nearest + Fraction(1, 2)

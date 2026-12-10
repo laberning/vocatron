@@ -8,6 +8,7 @@ stage that will be skipped counts zero. Everything here is a pure function or a 
 and the clock are the stages' business (ADR-0006, ADR-0007).
 """
 
+import math
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import ClassVar, Literal
@@ -168,11 +169,32 @@ def format_duration(seconds: float | None) -> str:
     return f"{minutes}m {secs:02d}s" if minutes else f"{secs}s"
 
 
+_HALF = 0.5  # seconds; a fraction of a length from here up rounds to the next second
+
+
+def nearest_second(seconds: float) -> int:
+    """Return a finite length of at least zero in whole seconds; halves round up.
+
+    One rule for every length that is shown, here and in the answers of the provider server, so
+    a song never shows one length in ``vocatron library search`` and another in the party
+    server. Exact for every float: the fraction is taken apart from the whole seconds, never
+    added to them.
+
+    Args:
+        seconds: A length in seconds, finite and not below zero.
+
+    Returns:
+        The nearest whole number of seconds.
+    """
+    whole = math.floor(seconds)
+    return whole + 1 if seconds - whole >= _HALF else whole
+
+
 def format_length(seconds: float | None) -> str:
-    """Return the length of a song as ``m:ss``; ``-`` when not known."""
+    """Return the length of a song as ``m:ss`` (``nearest_second``); ``-`` when not known."""
     if seconds is None:
         return "-"
-    minutes, secs = divmod(round(seconds), 60)
+    minutes, secs = divmod(nearest_second(seconds), 60)
     return f"{minutes}:{secs:02d}"
 
 
