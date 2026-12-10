@@ -151,7 +151,8 @@ unknown length) are versions: each is shown, with the name of its folder after t
 example `Happy Now (Live 2019)`. Where the folder does not tell them apart (or would make the
 result look like another one), the file name is used, and where that does not either, the path
 within the music folder. A title that would get
-too long with its folder is shown as it is.
+too long with its folder is shown as it is. Copies that are left out do not count towards the 50
+results.
 
 A song appears whether or not it has lyrics. One without lyrics fails when a singer picks it.
 

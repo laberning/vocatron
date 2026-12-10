@@ -28,7 +28,7 @@ from vocatron.core.provider.auth import identify
 from vocatron.core.provider.copies import distinct
 from vocatron.core.provider.downloads import Download, parse_since, to_event
 from vocatron.core.provider.events import KEEPALIVE, KEEPALIVE_SECONDS, sse_event
-from vocatron.core.provider.lines import MAX_RESULTS, result_lines, to_result
+from vocatron.core.provider.lines import MATCHES_READ, MAX_RESULTS, result_lines, to_result
 from vocatron.core.provider.serving import ICON_PATH, describe, icon_url, needs_key
 from vocatron.core.provider.wire import FetchRequest, SearchRequest
 from vocatron.provider.hub import Feed, Hub, StreamClosed, Subscription
@@ -99,7 +99,8 @@ async def _search(request: Request) -> Response:
 
     Copies of one recording are shown once, other copies with the same artist and title are told
     apart by a marker in the title (``distinct``); a marked title that would break the limit of
-    the wire falls back to the plain one.
+    the wire falls back to the plain one. ``MATCHES_READ`` matches are read, and the first
+    ``MAX_RESULTS`` results that are left are sent.
     """
     try:
         query = SearchRequest.model_validate_json(await request.body()).query
@@ -107,14 +108,14 @@ async def _search(request: Request) -> Response:
         return PlainTextResponse(BAD_SEARCH, status_code=400)
     setup: ServerSetup = request.app.state.setup
     tracks = await run_in_threadpool(
-        search_indexed, setup.folder, setup.config, setup.engines, query, MAX_RESULTS
+        search_indexed, setup.folder, setup.config, setup.engines, query, MATCHES_READ
     )
     icon: str = request.app.state.icon_url
     found = [
         result
         for track, title in distinct(tracks)
         if (result := to_result(track, icon, title) or to_result(track, icon)) is not None
-    ]
+    ][:MAX_RESULTS]
     return StreamingResponse(
         result_lines(found),
         media_type="application/x-ndjson",

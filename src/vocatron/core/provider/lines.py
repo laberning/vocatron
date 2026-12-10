@@ -18,6 +18,10 @@ from vocatron.core.provider.wire import MAX_LINE, SearchResult
 MAX_RESULTS = 50
 """Most results of one search: the consumer reads no more than this many of a provider."""
 
+MATCHES_READ = 2 * MAX_RESULTS
+"""Matches read from the index for one search, so that ``MAX_RESULTS`` are left after copies
+of one recording are merged and songs that break a field limit are left out."""
+
 _OPEN, _CLOSE, _SEPARATOR, _NEWLINE = b"[", b"]", b",", b"\n"
 _FRAME = len(_OPEN) + len(_CLOSE) + len(_NEWLINE)
 _HALF = 0.5  # seconds; a fraction of a length from here up rounds to the next second

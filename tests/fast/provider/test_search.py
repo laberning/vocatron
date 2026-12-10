@@ -208,3 +208,18 @@ def test_a_marked_title_over_the_limit_falls_back_to_the_plain_title() -> None:
     ]
     (line,) = lines_of(client_with(tracks).post(PATH, json={"query": "common"}, headers=KEY))
     assert [r["title"] for r in line] == [title, title]
+
+
+def test_merged_copies_and_songs_over_a_field_limit_do_not_cut_the_answer_below_50() -> None:
+    copies = [
+        make_track(i, f"Common Song {i // 2}", path=f"{i:04d}.mp3", id=item_id(f"{i:04d}.mp3"))
+        for i in range(60)
+    ]  # 30 songs, each twice with the same length: 30 results
+    broken = [make_track(100 + i, "common " + "t" * 1100) for i in range(10)]
+    others = [make_track(200 + i, f"Common Tune {i}") for i in range(30)]
+    client = client_with([*copies, *broken, *others])
+    lines = lines_of(client.post(PATH, json={"query": "common"}, headers=KEY))
+    songs = sorted(f"Common Song {n}" for n in range(30))
+    tunes = sorted(f"Common Tune {n}" for n in range(30))
+    # the best 50 that are left, in the order of the index (the fake orders by title)
+    assert [r["title"] for line in lines for r in line] == [*songs, *tunes[:20]]
