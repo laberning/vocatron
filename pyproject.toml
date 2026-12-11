@@ -317,5 +317,5 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 [tool.mutmut]
 source_paths = ["src/vocatron/core/", "src/vocatron/lab/"]
 pytest_add_cli_args_test_selection = ["tests/fast/"]
-also_copy = ["THIRD_PARTY.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "CHANGELOG.md", "src/vocatron/__init__.py", "src/vocatron/__main__.py", "src/vocatron/cli/", "src/vocatron/engines/", "src/vocatron/profiles/", "src/vocatron/fonts/", "src/vocatron/stages/", "tools/", "schemas/", "docs/", "mkdocs.yml", "Makefile", ".github/"]  # tests/ is copied by mutmut itself; mutmut copies only the .py files of source_paths, so the package data (profiles, font) is listed
+also_copy = ["THIRD_PARTY.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "CHANGELOG.md", "src/vocatron/__init__.py", "src/vocatron/__main__.py", "src/vocatron/cli/", "src/vocatron/engines/", "src/vocatron/profiles/", "src/vocatron/fonts/", "src/vocatron/stages/", "src/vocatron/provider/", "tools/", "schemas/", "docs/", "mkdocs.yml", "Makefile", ".github/"]  # tests/ is copied by mutmut itself; mutmut copies only the .py files of source_paths, so the package data (profiles, font) is listed
 

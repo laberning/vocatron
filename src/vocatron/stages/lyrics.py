@@ -141,6 +141,9 @@ class LyricsStage(TypedStage[LyricsSettings]):
     # 4: the voice of every line: `{&}` and the same .lrc time (ADR-0052, lyrics.json v4)
     # 5: whether a line has a singer mark of its own (ADR-0054, lyrics.json v5)
     # 6: only a mark at the start of a line counts as its own (ADR-0054)
+    # Not raised for the choice of the version that fits the recording's length (ADR-0008): stored
+    # lyrics (the sidecar, the provider's kept file) are used as they are and never looked up
+    # again, so the rule applies to new lookups only and no stored result is out of date.
     version = 6
     inputs = (SONG_FILE,)
     output = LYRICS_FILE
@@ -245,7 +248,7 @@ def _from_lookup(ctx: StageContext, info: SongInfo, lookup: bool) -> Material:
     except LyricsLookupError as error:
         ctx.log(f"lyrics: lookup failed: {error}")
         raise StageError("no-lyrics", f"lookup failed, try again later: {error}") from error
-    matching = [r for r in records if _match(info, r) != "none"]
+    matching = matching_records(info, records)
     ctx.log(f"lyrics: {len(records)} records found, {len(matching)} match")
     choice = choose(matching, info.duration)
     if choice is None:
@@ -259,6 +262,11 @@ def _from_lookup(ctx: StageContext, info: SongInfo, lookup: bool) -> Material:
 def _match(info: SongInfo, record: Candidate) -> Match:
     """Compare a record with the song."""
     return match_record(info.artist, info.title, record.artist, record.title)
+
+
+def matching_records(info: SongInfo, records: list[Candidate]) -> list[Candidate]:
+    """Return the records of the song's artist and title (the lookup and the counting tool)."""
+    return [r for r in records if _match(info, r) != "none"]
 
 
 def _write_sidecar(

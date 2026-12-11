@@ -108,6 +108,93 @@ def test_a_tie_goes_to_the_group_with_a_fitting_synced_version() -> None:
     assert choice.synced is not None
 
 
+def big_and_small(small_duration: float, *, small_synced: bool = True) -> list[Candidate]:
+    """Three plain records of one text (180 s), and one record of another text."""
+    small = record(
+        4,
+        VOGEL,
+        duration=small_duration,
+        synced=synced_of(VOGEL) if small_synced else None,
+    )
+    return [record(1, ENTCHEN), record(2, ENTCHEN), record(3, ENTCHEN), small]
+
+
+def test_a_smaller_group_with_a_fitting_synced_record_beats_a_larger_one() -> None:
+    choice = choose(big_and_small(240.0), 240.5)
+    assert choice is not None
+    assert (choice.chosen.source_id, choice.agreeing, choice.considered) == (4, 1, 4)
+    assert choice.synced is not None
+
+
+def test_a_lone_plain_record_of_fitting_length_never_beats_a_larger_group() -> None:
+    choice = choose(big_and_small(240.0, small_synced=False), 240.0)
+    assert choice is not None
+    assert choice.chosen.plain == ENTCHEN
+
+
+def test_a_synced_record_of_the_wrong_length_does_not_beat_a_larger_group() -> None:
+    choice = choose(big_and_small(240.0), 243.0)
+    assert choice is not None
+    assert choice.chosen.plain == ENTCHEN
+
+
+def test_without_a_known_length_the_largest_group_wins() -> None:
+    choice = choose(big_and_small(240.0), None)
+    assert choice is not None
+    assert choice.chosen.plain == ENTCHEN
+
+
+def test_two_groups_with_fitting_synced_records_go_by_size_then_order() -> None:
+    first = [record(1, ENTCHEN, synced=synced_of(ENTCHEN)), record(2, ENTCHEN)]
+    second = [record(3, VOGEL, synced=synced_of(VOGEL)), record(4, VOGEL)]
+    larger = choose([*first, record(5, ENTCHEN), *second], 180)
+    assert larger is not None
+    assert larger.chosen.source_id == 1
+    tied = choose([*second, *first], 180)
+    assert tied is not None
+    assert tied.chosen.source_id == 3
+
+
+def test_the_earlier_rule_can_be_asked_for() -> None:
+    choice = choose(big_and_small(240.0), 240.0, length_first=False)
+    assert choice is not None
+    assert choice.chosen.plain == ENTCHEN
+
+
+RECORDS = st.lists(
+    st.builds(
+        record,
+        st.integers(1, 99),
+        st.sampled_from([ENTCHEN, HAENSCHEN, VOGEL]),
+        duration=st.sampled_from([100.0, 179.0, 180.0, 182.5, None]),
+        synced=st.sampled_from([None, "[00:01.00] x"]),
+    ),
+    min_size=1,
+    max_size=6,
+)
+SONG = st.sampled_from([None, 180.0, 100.0])
+
+
+@given(RECORDS, SONG)
+def test_the_new_rule_only_differs_from_the_old_when_a_smaller_group_fits(
+    records: list[Candidate], song: float | None
+) -> None:
+    new, old = choose(records, song), choose(records, song, length_first=False)
+    assert new is not None
+    assert old is not None
+    if new.chosen != old.chosen:
+        assert new.synced is not None
+        assert new.agreeing <= old.agreeing
+    if old.synced is not None:
+        assert new.synced is not None
+    assert new.considered == old.considered
+
+
+@given(RECORDS)
+def test_without_a_length_both_rules_agree(records: list[Candidate]) -> None:
+    assert choose(records, None) == choose(records, None, length_first=False)
+
+
 def test_a_synced_version_of_the_wrong_length_is_not_used() -> None:
     wrong = record(1, ENTCHEN, synced=synced_of(ENTCHEN), duration=200.0)
     choice = choose([wrong], 180)

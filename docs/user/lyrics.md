@@ -19,8 +19,12 @@ cases it tells you how far they can be trusted.
 ### The lookup
 
 - It searches by artist, title and length (from the tags, the file name as fallback).
-- Records of another artist or title are dropped, the remaining versions are grouped by text and
-  the version most of them agree on is used.
+- Records of another artist or title are dropped, the remaining versions are grouped by text.
+  A text with a synced record whose length is within 2 seconds of your recording is used first,
+  even if another text has more records (a live recording gets the live text). Otherwise, or when
+  the length of your recording is unknown, the version most records agree on is used.
+- Lyrics that are already stored (next to the song, or kept by the song provider) are used as they
+  are; a new rule never looks them up again.
 - The result is written next to the song: `Song.lrc` if LRCLIB has synced lyrics whose length is
   within 2 seconds of your recording, else `Song.txt`. This is the only file `vocatron make` writes
   into your song folder. A song that [the song provider](provider.md#what-lies-where) makes on

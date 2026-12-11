@@ -190,6 +190,10 @@ word-voice: ## Where the voice sounds under every word of a song, numbers only: 
 	@test -n "$(SONG)" || { echo "usage: make word-voice SONG=<work folder> [ROWS=flagged|all|none] [ALL=1]"; exit 1; }
 	$(RUN) python tools/word_voice.py "$(SONG)" --rows $(or $(ROWS),flagged) $(if $(ALL),--all)
 
+lyrics-versions: ## How often the lyrics version chosen by recording length differs from the earlier rule, counts only (calls LRCLIB; Lars runs it): make lyrics-versions MUSIC=<folder>
+	@test -n "$(MUSIC)" || { echo "usage: make lyrics-versions MUSIC=<music folder>"; exit 1; }
+	$(RUN) python tools/lyrics_versions.py "$(MUSIC)"
+
 readme-gif: ## Draw the animation of the default look for the README and the start page (CPU; ffmpeg with libass)
 	$(RUN) python tools/readme_gif.py
 

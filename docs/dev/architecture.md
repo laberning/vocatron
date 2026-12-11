@@ -61,6 +61,12 @@ flowchart TB
   [ADR-0008](../adr/0008-lyrics-format.md), cleaning, matching, version choice, the status table, the
   approval rule, the mark of a file Vocatron wrote in `vocatron.core.lyrics.origin`); LRCLIB
   (urllib3) and lingua are engines with fakes, and `vocatron.stages.lyrics` wires them together. Test lyrics are public-domain folk songs only (`tests/fakes/lyrics.py`).
+  `choose` ranks the groups of similar texts by (has a synced record that fits the length within
+  2 s, size, order found); `length_first=False` is the earlier rule, kept for
+  `make lyrics-versions MUSIC=<folder>` (`tools/lyrics_versions.py`), which looks a music folder up
+  on LRCLIB and prints counts only (songs checked, choices that change, distances from the
+  recording's length). It is run by hand, never by a test or an agent. The lyrics stage version
+  stays as it is: stored lyrics are not looked up again, so no stored result is out of date.
 
 - Separation: the rules (chunk plan, overlap-add, mixing, the headroom rule, the device and
   timeout rules) are pure NumPy in `vocatron.core.separation.rules`; `separation.json` is in

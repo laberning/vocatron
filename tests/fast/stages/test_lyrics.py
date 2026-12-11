@@ -661,6 +661,30 @@ def test_a_kept_lookup_is_found_again_and_the_service_is_not_asked_again(bare: F
     )
 
 
+def test_a_lookup_takes_the_text_whose_synced_record_fits_the_length(bare: FakeWorld) -> None:
+    bare.lyrics.records = [
+        record(1),
+        record(2),
+        record(3),
+        record(4, VOGEL, synced=synced_of(VOGEL), duration=180.5),
+    ]
+    run(bare)
+    assert written(bare, LRC) is not None
+    assert [line.text for line in lyrics_of(bare).lines] == VOGEL.splitlines()
+    assert (lyrics_of(bare).versions_considered, lyrics_of(bare).versions_agreeing) == (4, 1)
+
+
+def test_stored_lyrics_are_kept_when_the_service_would_now_answer_otherwise(
+    bare: FakeWorld,
+) -> None:
+    bare.lyrics.records = [record(1), record(2), record(3)]
+    run(bare)
+    bare.lyrics.records = [record(4, VOGEL, synced=synced_of(VOGEL))]
+    run(bare, force=True)
+    assert bare.lyrics.calls == [("Artist", "Title", 180.0)]
+    assert [line.text for line in lyrics_of(bare).lines] == ENTCHEN.splitlines()
+
+
 def test_a_file_next_to_the_song_still_beats_a_kept_one(bare: FakeWorld) -> None:
     bare.store.add(LOOKUPS / "Artist - Title.txt", VOGEL.encode())
     bare.store.add(TXT, ENTCHEN.encode())
