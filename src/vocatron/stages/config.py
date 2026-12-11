@@ -14,6 +14,7 @@ from vocatron.core.languages import LANGUAGES
 from vocatron.core.models import DEFAULT_VOCALS_MODEL, KARAOKE_MODEL, KARAOKE_MODELS, VOCALS_MODELS
 from vocatron.core.presets import DEFAULT_PRESET, PRESETS, AudioSettings
 from vocatron.core.profiles.model import DEFAULT_PROFILE
+from vocatron.core.provider.serving import DEFAULT_HOST, DEFAULT_PORT
 from vocatron.core.separation.rules import DeviceRequest
 
 
@@ -240,6 +241,39 @@ class BatchSettings(Settings):
     time_limit_base: float = Field(default=600.0, ge=0)
 
 
+class ProviderSettings(Settings):
+    """How Vocatron serves and hands songs over to a party server (section ``provider``).
+
+    No stage depends on it. Whether the hand-over folder overlaps the music or output folder is
+    checked when a song is requested (``vocatron.stages.request.handover_folder``), because the
+    music folder is not known here.
+
+    Attributes:
+        handover: The hand-over folder, a media folder of the party server that holds nothing but
+            finished tracks; ``None`` until one is set (a request needs it).
+        consumer_path: Where the party server sees the hand-over folder (for example in a
+            container); ``None`` when it sees it where Vocatron does.
+        host: The address ``vocatron serve`` listens on (ADR-0058).
+        port: The port it listens on.
+        keys: The API keys of the consumers, one key each (ADR-0061); the environment variable
+            ``VOCATRON_PROVIDER_KEYS`` adds more. Empty: no key is asked, and the server listens
+            on a loopback address only.
+        public_url: The address under which the server is reached from outside (behind a proxy
+            or a container port), used to build the address of the icon; ``None``: built from
+            ``host`` and ``port``.
+        rescan_minutes: Minutes between the scans of the music folder while ``vocatron serve``
+            runs (a scan also runs at the start); 0 scans at the start only.
+    """
+
+    handover: str | None = Field(default=None, min_length=1)
+    consumer_path: str | None = Field(default=None, min_length=1)
+    host: str = Field(default=DEFAULT_HOST, min_length=1)
+    port: int = Field(default=DEFAULT_PORT, ge=1, le=65535)
+    keys: list[str] = Field(default_factory=list, repr=False)  # never shown (ADR-0061)
+    public_url: str | None = Field(default=None, pattern=r"^https?://\S+$")
+    rescan_minutes: int = Field(default=60, ge=0)
+
+
 def _known_preset(value: str) -> str:
     """Require the name of an output preset (ADR-0009).
 
@@ -289,6 +323,7 @@ class Config(Settings):
         alignment: Settings of the alignment stage.
         syllables: Settings of the syllables stage.
         batch: Safety limit of a song.
+        provider: The hand-over folder of songs made on request.
         profile: The style profile of the lyrics: the name of a built-in profile or the path
             of a YAML file (the ``layout`` stage).
         profile_overrides: Values that replace those of the profile, with the same keys.
@@ -311,6 +346,7 @@ class Config(Settings):
     alignment: AlignmentSettings = Field(default_factory=AlignmentSettings)
     syllables: SyllablesSettings = Field(default_factory=SyllablesSettings)
     batch: BatchSettings = Field(default_factory=BatchSettings)
+    provider: ProviderSettings = Field(default_factory=ProviderSettings)
     profile: str = Field(default=DEFAULT_PROFILE, min_length=1)
     profile_overrides: dict[str, JsonValue] = Field(default_factory=dict)
     profiles_folder: str | None = Field(default=None, min_length=1)

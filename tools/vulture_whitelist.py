@@ -15,11 +15,13 @@ from vocatron.core.cdg.file import CdgFile, CdgValues
 from vocatron.core.layout import rules, sample
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.profiles import model as profile
+from vocatron.core.provider import downloads, line, wire
 from vocatron.core.separation.file import SeparationFile
 from vocatron.core.song import SongInfo
 from vocatron.core.stage_file import Fingerprint
 from vocatron.core.status import SongStatus
-from vocatron.stages import bench
+from vocatron.engines import library_db, protocols
+from vocatron.stages import bench, request
 from vocatron.stages.alignment import (
     Pinned,
     RailParameters,
@@ -30,6 +32,30 @@ from vocatron.stages.cdg import CdgSettings
 from vocatron.stages.config import Settings
 
 _ = (
+    # The server thread that works through the waiting line and makes the requests is the user of
+    # these; until it exists, the tests are (vulture sees only src and tools).
+    line.enqueue,
+    line.cancel,
+    line.start_next,
+    # The endpoints of fetch, cancel and status and the worker that carry out the rules of a
+    # download and use its store come next; until then the tests are the users.
+    downloads.on_fetch,
+    downloads.on_cancel,
+    downloads.on_wait,
+    downloads.on_result,
+    downloads.to_event,
+    downloads.parse_since,
+    downloads.in_stream,
+    downloads.thin,
+    downloads.Step.effects,
+    library_db.SqliteIndex.put_download,
+    library_db.SqliteIndex.downloads_of,
+    library_db.SqliteIndex.downloads_for,
+    protocols.LibraryIndex.put_download,
+    protocols.LibraryIndex.downloads_of,
+    protocols.LibraryIndex.downloads_for,
+    request.make_requested,
+    request.Handed.reused,
     # Read back by the tests of the MP4 tags (stage 1 and 2), no stage needs it.
     mp4_tags.read_tags,
     # Pydantic reads model_config from every model class.
@@ -92,7 +118,18 @@ _ = (
     bench.write_run,
     # The tests of the tools are their users; vulture sees only src and tools.
     profile_pictures.overview_stale,
+    # The wire models are read and written by Pydantic (the HTTP application, the JSON schemas);
+    # the limit of a line is used by the search endpoint and by the tests of the models.
+    wire.MAX_LINE,
+    wire.VersionList.versions,
+    wire.ApiDescription.auth,
+    wire.SearchResult.iconUrl,
+    wire.FetchRequest.timestamp,
+    wire.DownloadState.timestamp,
+    wire.DownloadState.iconUrl,
     # Pydantic calls model validators after validation.
+    wire.ApiDescription._auth_is_reserved,
+    wire.DownloadState._consistent,
     SongStatus.check_current,
     AcousticJob._complete,
     profile.Font._min_below_size,

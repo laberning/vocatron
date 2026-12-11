@@ -33,6 +33,41 @@ FULL_REPORTS = "VOCATRON_FULL_REPORTS"  # "1": full failure reports in stages 2 
 HIDDEN = "(hidden in stage 2 and 3: it may hold lyrics; VOCATRON_FULL_REPORTS=1 shows it)"
 
 
+@pytest.fixture(scope="session")
+def tests_state_home(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return the ``XDG_STATE_HOME`` of every process a test starts (one for the session)."""
+    return tmp_path_factory.mktemp("state-home")
+
+
+@pytest.fixture(autouse=True)
+def never_the_real_state_folder(monkeypatch: pytest.MonkeyPatch, tests_state_home: Path) -> None:
+    """Keep every test away from the state folder of the real user.
+
+    ``vocatron serve`` and ``vocatron library`` keep their files there. In the test process,
+    asking for it (``vocatron.cli.app``) fails the test: a test passes a folder of its own
+    (``Edges.state``, or ``private_state``). A ``vocatron`` that a test starts as a process of
+    its own gets ``XDG_STATE_HOME`` in a temporary folder, so it cannot reach the real one either.
+    """
+
+    def refuse(*_args: object, **_kwargs: object) -> Path:
+        raise AssertionError("a test asked for the real state folder: pass Edges.state a tmp_path")
+
+    monkeypatch.setattr("vocatron.cli.app.user_state_path", refuse)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tests_state_home))
+
+
+@pytest.fixture
+def private_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Give the real wiring of the app (``real_edges()``) a state folder of the test's own."""
+    state = tmp_path / "state"
+
+    def own(*_args: object, **_kwargs: object) -> Path:
+        return state
+
+    monkeypatch.setattr("vocatron.cli.app.user_state_path", own)
+    return state
+
+
 def corpus_dir() -> Path:
     """Return the local song corpus folder (``VOCATRON_CORPUS``, default ``.corpus/``)."""
     return Path(os.environ.get("VOCATRON_CORPUS", ".corpus"))

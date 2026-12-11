@@ -1,7 +1,10 @@
 """The ``lyrics`` stage: a sidecar next to the audio, else a lookup; cleaned, checked, written down.
 
-A ``Song.lrc`` or ``Song.txt`` next to the audio wins (``.lrc`` first). Without one, LRCLIB is asked
-and the result is written next to the audio, the only write into the input folder (ADR-0006). The
+A ``Song.lrc`` or ``Song.txt`` next to the audio wins (``.lrc`` first). Without one, a lyrics file
+kept from an earlier lookup is used, else LRCLIB is asked and the result is written: next to the
+audio for ``vocatron make``, the only write into the input folder (ADR-0006), and in the output
+folder for a requested song (``Song.lookup_dir``, ADR-0060), which writes nothing into the music
+folder. One rule reads and writes both places. The
 stage cleans the lyrics, detects the language and decides the status (ADR-0008): ``missing``
 fails the song, ``review`` does not stop it. A file that differs from what Vocatron wrote counts
 as approved. The file Vocatron writes carries a mark (``vocatron.core.lyrics.origin``), so that it
@@ -52,6 +55,7 @@ SIDECAR = "sidecar"  # the name of the lyrics file among the inputs of the finge
 SONG_FILE = "song.json"
 LYRICS_FILE = "lyrics.json"
 SUFFIXES: tuple[Kind, ...] = ("lrc", "txt")  # the order of preference
+LOOKUP_FOLDER = "lyrics"  # below the output folder: where a requested song keeps a looked-up file
 
 
 @dataclass(frozen=True)
@@ -93,14 +97,33 @@ def sidecar_path(song: Song, kind: Kind) -> Path:
     return song.source.with_suffix(f".{kind}")
 
 
+def stored_path(song: Song, kind: Kind) -> Path:
+    """Return where a lyrics file found online is kept: ``Song.lookup_dir``, else by the audio."""
+    if song.lookup_dir is None:
+        return sidecar_path(song, kind)
+    return song.lookup_dir / f"{song.name}.{kind}"
+
+
+def candidates(song: Song) -> list[Path]:
+    """Return the places of the lyrics file in the order they win.
+
+    Next to the audio first (a fan's file, ``.lrc`` before ``.txt``), then where a lookup result
+    is kept, when that is elsewhere.
+    """
+    paths = [sidecar_path(song, kind) for kind in SUFFIXES]
+    if song.lookup_dir is not None:
+        paths.extend(stored_path(song, kind) for kind in SUFFIXES)
+    return paths
+
+
 def find_sidecar(song: Song, ctx: StageContext) -> Found | None:
-    """Return the lyrics file next to the audio (``.lrc`` before ``.txt``), if there is one.
+    """Return the lyrics file of the song (see ``candidates``), if there is one.
 
     Raises:
         StageError: If the file cannot be read as UTF-8 text.
     """
-    for kind in SUFFIXES:
-        path = sidecar_path(song, kind)
+    for path in candidates(song):
+        kind: Kind = "lrc" if path.suffix == ".lrc" else "txt"
         try:
             text = ctx.engines.store.read_text(path)
         except (OSError, UnicodeDecodeError) as error:
@@ -118,6 +141,9 @@ class LyricsStage(TypedStage[LyricsSettings]):
     # 4: the voice of every line: `{&}` and the same .lrc time (ADR-0052, lyrics.json v4)
     # 5: whether a line has a singer mark of its own (ADR-0054, lyrics.json v5)
     # 6: only a mark at the start of a line counts as its own (ADR-0054)
+    # Not raised for the choice of the version that fits the recording's length (ADR-0008): stored
+    # lyrics (the sidecar, the provider's kept file) are used as they are and never looked up
+    # again, so the rule applies to new lookups only and no stored result is out of date.
     version = 6
     inputs = (SONG_FILE,)
     output = LYRICS_FILE
@@ -129,10 +155,10 @@ class LyricsStage(TypedStage[LyricsSettings]):
 
     @override
     def external_inputs(self, ctx: StageContext, config: Config) -> dict[str, str]:
-        """Return the hash of the lyrics file next to the audio, if there is one."""
+        """Return the hash of the lyrics file of the song, if there is one."""
         del config
-        for kind in SUFFIXES:
-            digest = ctx.engines.store.sha256(sidecar_path(ctx.song, kind))
+        for path in candidates(ctx.song):
+            digest = ctx.engines.store.sha256(path)
             if digest is not None:
                 return {SIDECAR: digest}
         return {}
@@ -140,7 +166,7 @@ class LyricsStage(TypedStage[LyricsSettings]):
     def run(
         self, ctx: StageContext, settings: LyricsSettings, fingerprint: Fingerprint
     ) -> StageFile:
-        """Write ``lyrics.json`` (and the lyrics file next to the audio after a lookup).
+        """Write ``lyrics.json`` (and the lyrics file of a lookup, see ``stored_path``).
 
         Raises:
             StageError: If there are no lyrics, the file is invalid, a letter is not in the
@@ -222,7 +248,7 @@ def _from_lookup(ctx: StageContext, info: SongInfo, lookup: bool) -> Material:
     except LyricsLookupError as error:
         ctx.log(f"lyrics: lookup failed: {error}")
         raise StageError("no-lyrics", f"lookup failed, try again later: {error}") from error
-    matching = [r for r in records if _match(info, r) != "none"]
+    matching = matching_records(info, records)
     ctx.log(f"lyrics: {len(records)} records found, {len(matching)} match")
     choice = choose(matching, info.duration)
     if choice is None:
@@ -238,12 +264,18 @@ def _match(info: SongInfo, record: Candidate) -> Match:
     return match_record(info.artist, info.title, record.artist, record.title)
 
 
+def matching_records(info: SongInfo, records: list[Candidate]) -> list[Candidate]:
+    """Return the records of the song's artist and title (the lookup and the counting tool)."""
+    return [r for r in records if _match(info, r) != "none"]
+
+
 def _write_sidecar(
     ctx: StageContext, info: SongInfo, material: Material, cleaned: Cleaned
 ) -> tuple[Found, Cleaned]:
-    """Write the cleaned lyrics next to the audio: ``.lrc`` when synced lyrics fit, else ``.txt``.
+    """Write the cleaned lyrics to ``stored_path``: ``.lrc`` when synced lyrics fit, else ``.txt``.
 
-    This is the only write into the input folder; the file carries Vocatron's mark.
+    For ``vocatron make`` this is the only write into the input folder; the file carries
+    Vocatron's mark.
 
     Returns:
         The file written, and the cleaned lyrics as written (a ``.txt`` has no line times).
@@ -252,7 +284,7 @@ def _write_sidecar(
     lines = cleaned.lines if kind == "lrc" else _untimed(cleaned.lines)
     tags = _lrc_tags(info) if kind == "lrc" else ()
     document = Document(kind=kind, tags=tags, lines=lines)
-    path = sidecar_path(ctx.song, kind)
+    path = stored_path(ctx.song, kind)
     text = write_marked(document)
     ctx.engines.store.write_text(path, text)
     ctx.log(f"lyrics: wrote {path.name}")
@@ -443,7 +475,7 @@ def load_lyrics(song: Song, engines: Engines) -> LyricsFile | None:
 
 
 def approve(song: Song, engines: Engines) -> str | None:
-    """Record the lyrics file next to the audio as approved, as it is now.
+    """Record the lyrics file of the song as approved, as it is now.
 
     Args:
         song: The song.
@@ -455,7 +487,14 @@ def approve(song: Song, engines: Engines) -> str | None:
     file = load_lyrics(song, engines)
     if file is None:
         return "there is no lyrics.json yet; run 'vocatron lyrics' on the song first"
-    digest = engines.store.sha256(song.source.with_name(file.sidecar))
+    digest = next(
+        (
+            found
+            for path in candidates(song)
+            if path.name == file.sidecar and (found := engines.store.sha256(path)) is not None
+        ),
+        None,
+    )
     if digest is None:
         return f"{file.sidecar} is not next to the song any more"
     if digest != file.sidecar_hash:

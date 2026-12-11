@@ -23,6 +23,7 @@ from vocatron.engines.protocols import (
     Downloader,
     FileStore,
     LanguageDetector,
+    LibraryOpener,
     LyricsSource,
     Mp3Encoder,
     Packer,
@@ -57,6 +58,7 @@ class Engines:
     packer: Packer
     resources: Resources
     audio: AudioReader
+    library: LibraryOpener
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,9 @@ class Song:
         tag_error: Why the tags could not be read.
         output_dir: The output folder.
         work_dir: The work folder of this song, inside the output folder.
+        lookup_dir: Where the lyrics stage keeps a lyrics file it found online, named after the
+            song; ``None``: next to the audio file (``vocatron make``). A lyrics file next to the
+            audio file wins in both cases.
     """
 
     source: Path
@@ -80,6 +85,7 @@ class Song:
     tag_error: str | None
     output_dir: Path
     work_dir: Path
+    lookup_dir: Path | None = None
 
 
 class LogLine(Protocol):

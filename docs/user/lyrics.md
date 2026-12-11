@@ -19,11 +19,16 @@ cases it tells you how far they can be trusted.
 ### The lookup
 
 - It searches by artist, title and length (from the tags, the file name as fallback).
-- Records of another artist or title are dropped, the remaining versions are grouped by text and
-  the version most of them agree on is used.
+- Records of another artist or title are dropped, the remaining versions are grouped by text.
+  A text with a synced record whose length is within 2 seconds of your recording is used first,
+  even if another text has more records (a live recording gets the live text). Otherwise, or when
+  the length of your recording is unknown, the version most records agree on is used.
+- Lyrics that are already stored (next to the song, or kept by the song provider) are used as they
+  are; a new rule never looks them up again.
 - The result is written next to the song: `Song.lrc` if LRCLIB has synced lyrics whose length is
-  within 2 seconds of your recording, else `Song.txt`. This is the only file Vocatron writes into
-  your song folder.
+  within 2 seconds of your recording, else `Song.txt`. This is the only file `vocatron make` writes
+  into your song folder. A song that [the song provider](provider.md#what-lies-where) makes on
+  request keeps the result in its state folder instead, and a file next to the song still wins.
 - Its first row marks it as Vocatron's, with a check of its content: `[re: Vocatron 3f2a…]` in an
   `.lrc` (the usual creator tag, which players ignore) or `written_by: "Vocatron 3f2a…"` in a
   `---` block at the top of a `.txt`. So Vocatron still knows the file is its own in a work folder

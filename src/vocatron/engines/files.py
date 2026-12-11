@@ -1,14 +1,19 @@
 """The real file system behind the ``FileStore`` protocol."""
 
+import errno
 import hashlib
 import os
+import shutil
 import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from pathlib import Path
+from stat import S_ISREG
 from typing import Literal
 
+from vocatron.core.library.track import FoundFile, Stamp
+from vocatron.core.provider.handover import temporary_name
 from vocatron.engines.protocols import AUDIO_SUFFIXES, LogSink
 
 CHUNK = 1 << 20
@@ -104,6 +109,15 @@ class FileLog:
             self._file.close()
 
 
+def _is_text(path: str) -> bool:
+    """Return whether ``path`` is valid text; a name in another encoding has no id or index row."""
+    try:
+        path.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 class LocalFileStore:
     """Files on the local disk."""
 
@@ -118,6 +132,42 @@ class LocalFileStore:
         return sorted(
             p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_SUFFIXES
         )
+
+    def walk_audio(self, folder: Path, skip: Collection[Path] = ()) -> list[FoundFile]:
+        """List the audio files below ``folder``; see ``FileStore.walk_audio``."""
+        skipped = {path.absolute() for path in skip}
+        found: list[FoundFile] = []
+        root = folder.absolute()
+        pending = [root]
+        while pending:
+            try:
+                with os.scandir(pending.pop()) as listing:
+                    entries = list(listing)
+            except OSError:  # a folder that cannot be read has no songs for us
+                continue
+            for entry in entries:
+                if entry.name.startswith("."):
+                    continue
+                path = Path(entry.path)
+                if entry.is_dir(follow_symlinks=False):
+                    if path not in skipped:
+                        pending.append(path)
+                elif path.suffix.lower() in AUDIO_SUFFIXES:
+                    relative = path.relative_to(root).as_posix()
+                    if not _is_text(relative):
+                        continue
+                    with suppress(OSError):  # gone since the listing, or not readable
+                        info = entry.stat()  # follows a link to a file, as ``make`` does
+                        found.append(FoundFile(relative, info.st_size, info.st_mtime_ns))
+        return sorted(found)
+
+    def stamp(self, path: Path) -> Stamp | None:
+        """Return the size and modification time of the file at ``path``, or ``None``."""
+        try:
+            info = path.stat()
+        except OSError:  # missing, a dead link, a folder we may not enter
+            return None
+        return Stamp(info.st_size, info.st_mtime_ns) if S_ISREG(info.st_mode) else None
 
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """List the files directly in ``folder`` that end in one of ``suffixes``, sorted."""
@@ -177,6 +227,42 @@ class LocalFileStore:
     def delete(self, path: Path) -> None:
         """Delete the file ``path`` if it exists."""
         path.unlink(missing_ok=True)
+
+    def move_into_place(self, source: Path, target: Path) -> None:
+        """Move ``source`` to ``target``, complete or not at all; see ``FileStore``.
+
+        Any error of the rename (another file system above all, but also a mount that cannot
+        rename across its own boundary) takes the way of the copy; an error of the copy ends the
+        move with ``source`` untouched.
+        """
+        if not source.is_file():
+            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(source))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.replace(source, target)
+            return
+        except OSError:
+            pass  # see the docstring: copy instead
+        temporary = target.with_name(temporary_name(target.name))
+        try:
+            with source.open("rb") as origin, temporary.open("wb") as copy:
+                shutil.copyfileobj(origin, copy, CHUNK)
+                copy.flush()
+                os.fsync(copy.fileno())
+            temporary.chmod(NEW_FILE_MODE)
+            os.replace(temporary, target)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+        source.unlink()
+
+    def delete_folder(self, path: Path) -> None:
+        """Delete the folder ``path`` with its content if it exists."""
+        shutil.rmtree(path, ignore_errors=not path.is_dir())
+
+    def resolve(self, path: Path) -> Path:
+        """Return ``path`` absolute, with symbolic links followed; see ``FileStore``."""
+        return path.resolve()
 
     def writable(self, folder: Path) -> bool:
         """Tell whether ``folder``, or its nearest existing parent, is a writable folder."""

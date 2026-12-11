@@ -1,12 +1,13 @@
 """List the licence of every runtime dependency and fail on one that is not allowed.
 
 ``make licenses`` runs this. It starts at the installed ``vocatron`` package, follows its
-requirements (the ``cpu`` or ``cuda`` extra of PyTorch included, other extras and requirements
-of packages that are not installed left out) and reads each package's licence from its installed
-metadata. No network is used. A licence is allowed when it is permissive, LGPL or MPL; for an
-``OR`` expression one allowed alternative is enough, for ``AND`` every part must be allowed.
-GPL, AGPL and non-commercial licences, and licences this tool does not know, are refused unless
-the package is a documented exception (``EXCEPTIONS``), which ``THIRD_PARTY.md`` must mention.
+requirements (the ``cpu`` or ``cuda`` extra of PyTorch and the ``provider`` extra included, other
+extras and requirements of packages that are not installed left out) and reads each package's
+licence from its installed metadata. No network is used. A licence is allowed when it is
+permissive, LGPL or MPL; for an ``OR`` expression one allowed alternative is enough, for ``AND``
+every part must be allowed. GPL, AGPL and non-commercial licences, and licences this tool does
+not know, are refused unless the package is a documented exception (``EXCEPTIONS``), which
+``THIRD_PARTY.md`` must mention.
 """
 
 import re
@@ -18,7 +19,7 @@ from pathlib import Path
 
 CLONE = Path(__file__).resolve().parents[1]
 ROOT_PACKAGE = "vocatron"
-ROOT_EXTRAS = ("cpu", "cuda")  # the extras that bring PyTorch; the other extras are not runtime
+ROOT_EXTRAS = ("cpu", "cuda", "provider")  # PyTorch and the song provider server; no other extras
 MAX_LICENCE_FIELD = 120  # a longer ``License`` field holds the licence text, not its name
 
 # Order matters: the first pattern that matches decides.

@@ -1,5 +1,7 @@
 """Stage 1: the report of a song, the summary lines and the report file, as golden text."""
 
+from typing import get_args
+
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
@@ -7,6 +9,8 @@ from vocatron.core.alignment.file import AlignedLine, AlignmentFile, QualityRepo
 from vocatron.core.lyrics.document import Voice
 from vocatron.core.lyrics.file import LyricLine, LyricsFile
 from vocatron.core.report import (
+    ENDED,
+    WORK,
     CountdownNote,
     Findings,
     ReportFile,
@@ -26,9 +30,11 @@ from vocatron.core.report import (
     row_of_status,
     second_voice_lines,
     short_name,
+    step_line,
     total_line,
+    work_of,
 )
-from vocatron.core.status import ErrorInfo, SongStatus, StageOutcome
+from vocatron.core.status import Action, ErrorInfo, SongStatus, StageOutcome
 
 QUALITY = QualityReport(
     words=100,
@@ -289,3 +295,27 @@ def test_the_second_voice_lines_come_from_the_mark_the_time_or_the_audio() -> No
     )
     found = [(x.line, x.source) for x in second_voice_lines(lyrics, alignment)]
     assert found == [(2, "time"), (3, "mark"), (4, "audio")]
+
+
+def test_the_line_of_a_stage_says_what_it_does_and_how_it_ended() -> None:
+    assert step_line("separation", "ran", 72.0) == "  separating singing from music: done in 1m 12s"
+    assert (
+        step_line("separation", "skipped", 72.0) == "  separating singing from music: already done"
+    )
+    assert step_line("alignment", "failed", 5.0) == "  timing words: failed after 5s"
+    assert step_line("render", "interrupted", 61.0) == "  making video: stopped after 1m 01s"
+    assert step_line("probe", "outdated", 0.0) == "  reading song file: outdated after 0s"
+
+
+def test_every_end_of_a_stage_but_skipped_has_its_words() -> None:
+    assert set(ENDED) == set(get_args(Action)) - {"skipped"}
+
+
+def test_a_stage_without_words_is_named_by_its_name() -> None:
+    assert work_of("lyrics") == WORK["lyrics"] == "getting lyrics"
+    assert work_of("mastering") == "mastering"
+    assert step_line("mastering", "ran", 3.0) == "  mastering: done in 3s"
+
+
+def test_the_words_of_the_stages_are_short() -> None:
+    assert max(len(words) for words in WORK.values()) <= 30

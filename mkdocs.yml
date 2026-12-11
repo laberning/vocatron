@@ -19,6 +19,7 @@ nav:
           - Looks: user/looks.md
           - The karaoke video: user/video.md
           - CD+G: user/cdg.md
+          - The song provider: user/provider.md
       - How it works:
           - Models: user/models.md
           - Separating the vocals: user/separation.md
@@ -34,6 +35,8 @@ nav:
       - Copied model code: dev/separation.md
       - Language modules: dev/languages.md
       - Alignment and benchmark: dev/alignment.md
+      - The library index: dev/library.md
+      - Songs on request: dev/provider.md
       - Layout and video: dev/video.md
       - CD+G writer, decoder and analysis: dev/cdg.md
       - Test harness: dev/harness.md

@@ -1,0 +1,49 @@
+{
+  "properties": {
+    "artist": {
+      "title": "Artist",
+      "type": "string"
+    },
+    "duration": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration"
+    },
+    "iconUrl": {
+      "title": "Iconurl",
+      "type": "string"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "source": {
+      "minLength": 1,
+      "title": "Source",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "artist",
+    "source",
+    "iconUrl"
+  ],
+  "title": "SearchResult",
+  "type": "object"
+}

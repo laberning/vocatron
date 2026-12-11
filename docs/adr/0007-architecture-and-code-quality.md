@@ -2,7 +2,7 @@
 id: ADR-0007
 status: accepted
 date: 2026-10-28
-superseded_by: "ADR-0042 (in part: the lab layer, the description of stages, where a protocol lives)"
+superseded_by: "ADR-0042 (in part: the lab layer, the description of stages, where a protocol lives), ADR-0058 (in part: the provider layer)"
 ---
 # ADR-0007: Architecture and code quality
 

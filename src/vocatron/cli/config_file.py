@@ -8,8 +8,9 @@ A relative output folder is anchored where it was written: ``--output`` at the c
 ``output.folder`` in the file at the folder of the file. Only the default (``karaoke``) stays
 relative, so that it lands inside the folder holding the songs. The model folder works the same
 way, except that its default is anchored at the clone of Vocatron. ``profiles_folder`` (no
-default) is anchored at the folder of the file. A profile given as a path is anchored too, but a
-profile name (ADR-0019) stays a name.
+default) and ``provider.handover`` are anchored at the folder of the file too
+(``provider.consumer_path`` is a path on another machine and stays as written). A profile given
+as a path is anchored too, but a profile name (ADR-0019) stays a name.
 """
 
 from dataclasses import dataclass
@@ -136,6 +137,11 @@ def _anchor_file(config: Config, base: Path) -> Config:
         changes["output"] = _anchor(config.output, base)
     if "folder" in config.models.model_fields_set:
         changes["models"] = _anchor(config.models, base)
+    if config.provider.handover is not None:
+        provider = config.provider.model_copy(
+            update={"handover": str(base / config.provider.handover)}
+        )
+        changes["provider"] = provider
     if config.profiles_folder is not None:
         changes["profiles_folder"] = str(base / config.profiles_folder)
     if "profile" in config.model_fields_set:

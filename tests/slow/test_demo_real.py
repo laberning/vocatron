@@ -38,6 +38,7 @@ from demoreal import (
     verdict,
     write_reference,
 )
+from fakes.streams import no_state_folder
 from realworld import chosen_language
 from videoreal import SAME, contact_sheet, difference, frame_at
 from vocatron.cli.app import clone_folder, real_engines
@@ -124,7 +125,9 @@ def made(language: str, log: FileLog) -> Made:
     shutil.copy(audio, folder / audio.name)
     shutil.copy(demo_songs.SONG_LIST.parent / f"{song.stem}.txt", folder / f"{song.stem}.txt")
     console = Console(file=StringIO(), width=200, color_system=None)  # no summary in the test log
-    edges = Edges(real_engines(), console, console, folder, LocalSystemProbe(), CLONE)
+    edges = Edges(
+        real_engines(), console, console, folder, LocalSystemProbe(), CLONE, no_state_folder
+    )
     started = time.monotonic()
     code = run_make(folder, output=None, config_file=None, edges=edges)
     seconds = time.monotonic() - started

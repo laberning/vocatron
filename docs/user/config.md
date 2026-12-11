@@ -71,7 +71,7 @@ the stage's name. A relative path in the file is relative to the folder of the f
 
 | Key | Default | Option | Meaning |
 |---|---|---|---|
-| `output.folder` | `karaoke` | `--output` | Output folder. The default is inside the folder that holds the songs. |
+| `output.folder` | `karaoke` | `--output` | Output folder. For `vocatron make` the default is inside the folder that holds the songs. `vocatron serve` and `vocatron library` use a folder of their own in your state folder unless this is set (in the file or with `--output`), so they write nothing into the music folder; see [The song provider](provider.md#what-lies-where). |
 | `models.folder` | `.cache/models` |  | Where the downloaded [models](models.md) are kept. The default is inside the clone of Vocatron. |
 | `probe.min_duration` | `1.0` |  | Songs shorter than this many seconds fail in the `probe` stage. |
 | `lyrics.duet_pattern` | `duet(t)?` |  | A song whose file name or title tag matches this regular expression (any case) is a duet; a duet without singer marks in its lyrics is marked for review. |
@@ -113,6 +113,20 @@ See [Synchronising the lyrics](sync.md).
 | `batch.time_limit_factor` | `10.0` |  | The safety limit of a song: it may take this many song lengths in all stages together, plus `batch.time_limit_base`. A song that takes longer is stopped, ends `failed` with "time limit", and the batch goes on. |
 | `batch.time_limit_base` | `600.0` |  | The seconds added to the safety limit of every song (10 minutes by default). |
 
+### Provider
+
+For the songs Vocatron makes on request for a party server, and for the server itself (`vocatron serve`, see [The song provider](provider.md)). `vocatron make` does not use them: it keeps its track and its work folder.
+
+| Key | Default | Option | Meaning |
+|---|---|---|---|
+| `provider.handover` | `None` |  | The hand-over folder: a media folder of the party server that holds nothing but finished tracks. A song made on request has its MP4 moved here as `Artist - Title.mp4`, complete or not at all, and its work folder and other outputs are deleted afterwards, so this track is the only copy. A relative path in the file is relative to the folder of the file. It must not be the music folder or the output folder, lie inside one of them or contain one of them, with symbolic links followed; a request is refused otherwise, and `vocatron serve` does not start without a hand-over folder that is allowed. |
+| `provider.consumer_path` | `None` |  | Where the party server sees the hand-over folder (for example inside a container): the path reported for a track is this folder plus the file name, joined with `\` for a Windows path and `/` for any other. It must be absolute (from `/`, or on Windows with a drive letter and `\` or `/`, or a network share such as `\\server\share`); a relative path stops `vocatron serve`. `None` reports the path as Vocatron sees it. |
+| `provider.host` | `127.0.0.1` |  | The address `vocatron serve` listens on. Without a key it must be a loopback address (`127.0.0.1`, `::1` or `localhost`). |
+| `provider.port` | `8377` |  | The port `vocatron serve` listens on. |
+| `provider.keys` | `[]` |  | The API keys of the party servers, one key each; a key holds printable ASCII characters only (no white space). The environment variable `VOCATRON_PROVIDER_KEYS` (keys separated by commas) adds more. Without any key every caller is accepted, which is only allowed on a loopback address. A key is never stored or logged. |
+| `provider.public_url` | `None` |  | The address under which a party server and the browsers of the singers reach the server (behind a proxy, or a published container port), for example `http://karaoke.example:8377`. `None` builds it from `host` and `port`. |
+| `provider.rescan_minutes` | `60` |  | Minutes between two scans of the music folder while `vocatron serve` runs; a scan also runs when it starts. `0` scans at the start only. The scan runs beside the requests and never holds one up: a search answers from what is indexed so far. A scan that fails is logged and tried again at the next interval. |
+
 ### Look and video
 
 See [Looks](looks.md) and [The karaoke video](video.md).
@@ -147,7 +161,8 @@ there is no option to turn them on, so use `separation.keep_backing`. The
 
 | Where | Relative to | Example |
 |---|---|---|
-| The default | the folder that holds the songs | `~/Music/party/karaoke` |
+| The default of `make` | the folder that holds the songs | `~/Music/party/karaoke` |
+| The default of `serve` and `library` | not relative: a folder in your state folder | `~/.local/state/vocatron/party-1a2b3c4d` |
 | The file (`output.folder`) | the folder of the file | `folder: tracks` in `~/vocatron.yaml` gives `~/tracks` |
 | The option (`--output`) | the current folder | `--output out` in `~/` gives `~/out` |
 

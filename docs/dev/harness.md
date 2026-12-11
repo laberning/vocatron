@@ -44,6 +44,13 @@ terminal, the JUnit files in `reports/` and so for `make summary`. So the messag
 test holds numbers and file names only. `VOCATRON_FULL_REPORTS=1` shows everything, for the
 owner of the corpus at their own terminal.
 
+An exception that ends a thread fails a test, on every stage: pytest alone would only list it in
+the warnings summary (`filterwarnings` in `pyproject.toml`, checked by
+`tests/fast/test_thread_exceptions.py`). pytest looks for it after each phase of a test, so a
+thread that outlives its test and dies later fails the next test of the same process. The error
+is a `PytestUnhandledThreadExceptionWarning` with the thread's traceback as its cause; a stage 2
+or 3 test shows that type only, as above, and `VOCATRON_FULL_REPORTS=1` shows the traceback.
+
 `make check` runs stages 0 and 1 and `make dup` (jscpd, also a CI job of its own), and **every**
 gate even after a failure; `make check-all` adds stage 2. Other targets: `make summary`,
 `make format`, `make mutation` (mutation testing of `core` and `lab`, on demand, see below),

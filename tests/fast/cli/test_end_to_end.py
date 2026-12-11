@@ -11,6 +11,7 @@ from fakes.system import FakeSystemProbe
 from vocatron.cli import app as app_module
 from vocatron.cli import commands as commands_module
 from vocatron.cli.app import app
+from vocatron.core.errors import UsageError
 from vocatron.stages import batch
 from vocatron.stages.lyrics import LyricsStage
 from vocatron.stages.probe import ProbeStage
@@ -187,3 +188,46 @@ def test_the_language_option_of_make_and_lyrics(
     assert run(["make", str(song), "--language", "de"]) == 0
     lyrics = (tmp_path / "karaoke" / "song" / "lyrics.json").read_text()
     assert '"language": "de"' in lyrics
+
+
+def test_the_state_folder_is_the_one_of_the_user_for_vocatron(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asked: list[tuple[object, ...]] = []
+
+    def fake(*args: object, **kwargs: object) -> Path:
+        asked.append((args, kwargs))
+        return tmp_path
+
+    monkeypatch.setattr(app_module, "user_state_path", fake)
+    assert app_module.state_folder() == tmp_path
+    assert asked == [(("vocatron",), {"appauthor": False})]
+
+
+def test_a_system_that_cannot_name_the_state_folder_gives_a_usage_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unknown(*_args: object, **_kwargs: object) -> Path:
+        raise RuntimeError("could not determine the home directory")
+
+    monkeypatch.setattr(app_module, "user_state_path", unknown)
+    with pytest.raises(UsageError, match="set XDG_STATE_HOME, or output.folder or --output"):
+        app_module.state_folder()
+
+
+def test_without_a_home_folder_serve_and_library_stop_with_exit_code_2_and_write_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def unknown(*_args: object, **_kwargs: object) -> Path:
+        raise RuntimeError("could not determine the home directory")
+
+    monkeypatch.setattr(app_module, "user_state_path", unknown)
+    music = tmp_path / "music"
+    music.mkdir()
+    (music / "a.mp3").write_bytes(b"not audio")
+    for argv in (["library", "scan"], ["library", "search"], ["serve"]):
+        args = [*argv, str(music)] + (["x"] if argv[-1] == "search" else [])
+        assert run(args) == 2
+        assert "set XDG_STATE_HOME, or output.folder or --output" in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["a.mp3", "music"]
+    assert run(["library", "scan", str(music), "--output", str(tmp_path / "out")]) == 0

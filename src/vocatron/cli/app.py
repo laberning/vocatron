@@ -4,6 +4,7 @@ The help text of the application and of every command is taken from the docstrin
 command functions (ADR-0003), so code documentation and user help have one source.
 """
 
+import os
 import sys
 from dataclasses import replace
 from importlib.metadata import version
@@ -11,12 +12,16 @@ from pathlib import Path
 from typing import Annotated
 
 from cyclopts import App, Parameter
+from platformdirs import user_state_path
 from rich.console import Console
 
 import vocatron
 from vocatron.cli.commands import (
     Edges,
+    Server,
     run_doctor,
+    run_library_scan,
+    run_library_search,
     run_lyrics,
     run_lyrics_approve,
     run_lyrics_show,
@@ -27,10 +32,12 @@ from vocatron.cli.commands import (
     run_profiles_check,
     run_profiles_copy,
     run_render,
+    run_serve,
     run_status,
 )
 from vocatron.cli.config_file import Overrides
 from vocatron.cli.interrupt import stop_on_interrupt
+from vocatron.core.errors import UsageError
 from vocatron.core.separation.rules import DeviceRequest
 from vocatron.engines.alignment.process import ProcessAcousticModel
 from vocatron.engines.audio import FfmpegAudioReader
@@ -38,6 +45,7 @@ from vocatron.engines.clock import SystemClock
 from vocatron.engines.downloader import Urllib3Downloader
 from vocatron.engines.files import LocalFileStore
 from vocatron.engines.language import LinguaDetector
+from vocatron.engines.library_db import SqliteLibrary
 from vocatron.engines.lrclib import LrclibSource
 from vocatron.engines.measure import PillowMeasurer
 from vocatron.engines.pack import ZipPacker
@@ -55,6 +63,8 @@ models_app = App(name="models", help="List the AI models Vocatron uses, or downl
 app.command(models_app)
 lyrics_app = App(name="lyrics", help="Find, check and approve the lyrics of songs.")
 app.command(lyrics_app)
+library_app = App(name="library", help="Index a music folder, to find its songs at once.")
+app.command(library_app)
 profiles_app = App(
     name="profiles", help="List the style profiles, check an own profile or copy a built-in one."
 )
@@ -93,6 +103,25 @@ def clone_folder() -> Path:
     return Path(vocatron.__file__).resolve().parents[2]
 
 
+def state_folder() -> Path:
+    r"""Return the state folder of Vocatron for this user, as the system names it.
+
+    Linux and macOS: ``$XDG_STATE_HOME/vocatron`` when it is set, else
+    ``~/.local/state/vocatron`` (Linux) or ``~/Library/Application Support/vocatron`` (macOS);
+    Windows: ``%LOCALAPPDATA%\vocatron`` (``platformdirs``). Nothing is created here.
+
+    Raises:
+        UsageError: If the system cannot name it (no home folder is known).
+    """
+    try:
+        return user_state_path("vocatron", appauthor=False)
+    except RuntimeError as error:  # platformdirs: neither HOME nor the user database knows one
+        raise UsageError(
+            f"cannot find the state folder of this user ({error}): "
+            "set XDG_STATE_HOME, or output.folder or --output"
+        ) from error
+
+
 def real_engines() -> Engines:
     """Return the real engines."""
     resources = PackageResources()
@@ -113,6 +142,7 @@ def real_engines() -> Engines:
         packer=ZipPacker(),
         resources=resources,
         audio=FfmpegAudioReader(),
+        library=SqliteLibrary(),
     )
 
 
@@ -125,6 +155,7 @@ def real_edges() -> Edges:
         cwd=Path.cwd(),
         probe=LocalSystemProbe(),
         clone=clone_folder(),
+        state=state_folder,  # asked only by serve and library
     )
 
 
@@ -245,6 +276,101 @@ def status(path: Path, *, output: Output = None, config: ConfigFile = None) -> i
         config: Configuration file; default: vocatron.yaml in the current folder.
     """
     return run_status(path.resolve(), output=output, config_file=config, edges=real_edges())
+
+
+@library_app.command(name="scan")
+def library_scan(folder: Path, *, output: Output = None, config: ConfigFile = None) -> int:
+    """Scan a music folder into its library index and say what changed.
+
+    Finds the audio files of the folder and its subfolders (not the output folder, not hidden
+    files and folders) and keeps their artist, title and length in `vocatron-library.db` in the
+    output folder, which lies in your state folder (one per music folder) unless `output.folder`
+    or `--output` says otherwise: the music folder is only read. A second scan reads only the
+    files that are new or changed (size or modification time) and drops those that are gone.
+
+    Args:
+        folder: The music folder.
+        output: Output folder instead of the one in the state folder; a relative path is relative
+            to the current folder.
+        config: Configuration file; default: vocatron.yaml in the current folder.
+    """
+    return run_library_scan(folder.resolve(), output=output, config_file=config, edges=real_edges())
+
+
+@library_app.command(name="search")
+def library_search(
+    folder: Path,
+    *words: str,
+    limit: int = 50,
+    output: Output = None,
+    config: ConfigFile = None,
+) -> int:
+    """Find songs of a music folder by the beginnings of the words of artist and title.
+
+    Prints artist, title and length of the matching songs, best first. Every word must begin a
+    word of the artist or the title, in any order; case does not matter, nor do accents on
+    Latin letters. A folder without an index is scanned first. Nothing found is no error.
+
+    Args:
+        folder: The music folder.
+        words: What to look for, for example `boh rhap`.
+        limit: The most songs to print.
+        output: Output folder instead of the one in the state folder; a relative path is relative
+            to the current folder.
+        config: Configuration file; default: vocatron.yaml in the current folder.
+    """
+    return run_library_search(
+        folder.resolve(),
+        " ".join(words),
+        limit,
+        output=output,
+        config_file=config,
+        edges=real_edges(),
+    )
+
+
+def load_server() -> Server | None:
+    """Return the function that runs the provider server, or ``None`` without its libraries.
+
+    The libraries are the extra ``provider``; they are imported only here, when ``serve`` runs.
+    """
+    try:
+        from vocatron.provider.serve import run  # noqa: PLC0415 - the extra is optional (ADR-0058)
+    except ModuleNotFoundError as error:
+        if error.name in {"starlette", "uvicorn"}:
+            return None
+        raise
+    return run
+
+
+@app.command
+def serve(folder: Path, *, output: Output = None, config: ConfigFile = None) -> int:
+    """Serve the songs of a music folder to a karaoke party server, making each when it is picked.
+
+    Starts the song provider on `provider.host` and `provider.port` and runs until Ctrl-C. It
+    answers a party server that has this address and an API key (`provider.keys` or the
+    environment variable `VOCATRON_PROVIDER_KEYS`) added as a song provider. Without a key it
+    listens on a loopback address only. It needs the libraries of the extra `provider`
+    (a clone of the repository has them).
+
+    Writes nothing into the music folder: the library index, the work of the songs and the lyrics
+    found online lie in the output folder, which is in your state folder (one per music folder)
+    unless `output.folder` or `--output` says otherwise. The command says where.
+
+    Args:
+        folder: The music folder.
+        output: Output folder instead of the one in the state folder; a relative path is relative
+            to the current folder.
+        config: Configuration file; default: vocatron.yaml in the current folder.
+    """
+    return run_serve(
+        folder.resolve(),
+        output=output,
+        config_file=config,
+        environ=os.environ,
+        server=load_server(),
+        edges=real_edges(),
+    )
 
 
 @models_app.default

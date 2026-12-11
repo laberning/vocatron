@@ -46,7 +46,9 @@ def test_the_first_ctrl_c_asks_for_a_stop_and_the_second_one_gets_through() -> N
 
 def test_the_live_lines_name_the_batch_progress_and_the_stage() -> None:
     assert batch_text(view()) == "[1/5] 23%  elapsed 4m 10s  about 13m 50s left"
-    assert song_text(view()) == "Artist - Title: separation 41%  about 3m 20s left"
+    assert (
+        song_text(view()) == "Artist - Title: separating singing from music 41%  about 3m 20s left"
+    )
     assert song_text(view(stage=None)) == "Artist - Title"
 
 

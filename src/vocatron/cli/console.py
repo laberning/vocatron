@@ -16,7 +16,15 @@ from vocatron.core.models import ModelFile, ModelSpec, human_size
 from vocatron.core.models import State as ModelState
 from vocatron.core.profiles.model import made_for_cdg
 from vocatron.core.progress import format_duration
-from vocatron.core.report import STATE_WIDTH, SummaryRow, format_row, name_width, total_line
+from vocatron.core.report import (
+    STATE_WIDTH,
+    SummaryRow,
+    format_row,
+    name_width,
+    step_line,
+    total_line,
+    work_of,
+)
 from vocatron.core.status import StageOutcome, State
 from vocatron.core.system import Check
 from vocatron.stages.profiles import ProfileEntry
@@ -80,11 +88,11 @@ def batch_text(view: View) -> str:
 
 
 def song_text(view: View) -> str:
-    """Format the live line of the current song: its stage, the stage's progress, time left."""
+    """Format the live line of the current song: what is done, how far that is, time left."""
     if view.stage is None:
         return f"{view.song}"
     return (
-        f"{view.song}: {view.stage} {round(view.fraction * 100)}%  "
+        f"{view.song}: {work_of(view.stage)} {round(view.fraction * 100)}%  "
         f"about {format_duration(view.song_left)} left"
     )
 
@@ -93,12 +101,16 @@ class PlainDisplay:
     """Prints one plain line per finished stage and per finished song: no terminal is needed.
 
     With ``stages`` off (``--log``, which streams the log instead) only the songs' lines remain.
+    The stages in ``silent`` get no line: they are part of every run but make nothing in this one.
     """
 
-    def __init__(self, console: Console, *, stages: bool = True) -> None:
+    def __init__(
+        self, console: Console, *, stages: bool = True, silent: frozenset[str] = frozenset()
+    ) -> None:
         """Print to ``console``."""
         self._console = console
         self._stages = stages
+        self._silent = silent
 
     def song_started(self, index: int, total: int, name: str) -> None:
         """Print ``[i/n] name ...``."""
@@ -112,10 +124,9 @@ class PlainDisplay:
     ) -> None:
         """Print how a stage ended."""
         del song, view
-        if not self._stages:
+        if not self._stages or stage in self._silent:
             return
-        took = "" if outcome.action == "skipped" else f" in {format_duration(seconds)}"
-        print_line(self._console, Text(f"  {stage}: {outcome.action}{took}", style="dim"))
+        print_line(self._console, Text(step_line(stage, outcome.action, seconds), style="dim"))
 
     def song_done(self, row: SummaryRow, names: Sequence[str]) -> None:
         """Print the summary line of the song."""
@@ -155,11 +166,16 @@ class LiveDisplay(PlainDisplay):
             self._started = False
 
 
-def choose_display(console: Console, *, log: bool) -> PlainDisplay:
-    """Return the live display on a terminal, else plain lines; ``--log`` streams the log."""
+def choose_display(
+    console: Console, *, log: bool, silent: frozenset[str] = frozenset()
+) -> PlainDisplay:
+    """Return the live display on a terminal, else plain lines; ``--log`` streams the log.
+
+    The plain lines leave out the ``silent`` stages.
+    """
     if log:
         return PlainDisplay(console, stages=False)
-    return LiveDisplay(console) if console.is_terminal else PlainDisplay(console)
+    return LiveDisplay(console) if console.is_terminal else PlainDisplay(console, silent=silent)
 
 
 def echo_to(console: Console) -> Callable[[str], None]:

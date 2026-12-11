@@ -3,6 +3,7 @@
 import io
 import subprocess
 import sys
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, override
@@ -216,3 +217,15 @@ def test_the_tool_prints_each_line_at_once(monkeypatch: pytest.MonkeyPatch) -> N
     mutate.say("3 mutants")  # seen at once in a log file, not at the end of a long run
     assert spy.getvalue() == "3 mutants\n"
     assert spy.flushed
+
+
+def test_the_mutant_copy_holds_every_package_mutmut_does_not_mutate() -> None:
+    """The tests in ``mutants/`` import every package; one left out fails them without a mutant."""
+    root = Path(__file__).parents[3]
+    mutmut = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["mutmut"]
+    listed = {*mutmut["source_paths"], *mutmut["also_copy"]}
+    packages = {
+        f"{path.parent.relative_to(root).as_posix()}/"
+        for path in (root / "src" / "vocatron").glob("*/__init__.py")
+    }
+    assert packages - listed == set()

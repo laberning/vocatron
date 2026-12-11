@@ -3,6 +3,7 @@
 ``app.py`` wires in the real ones; the fast tests wire in fakes. Each returns the exit code.
 """
 
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from vocatron.cli.console import (
     total_text,
 )
 from vocatron.core.errors import StageError, UsageError
+from vocatron.core.library.track import Track
 from vocatron.core.models import (
     DEFAULT_SET,
     MODELS,
@@ -36,13 +38,17 @@ from vocatron.core.models import (
 from vocatron.core.profiles.check import check_profile
 from vocatron.core.profiles.copy import copy_text, default_name, valid_name
 from vocatron.core.profiles.model import BUILTIN_PROFILES, is_name, override_keys
+from vocatron.core.progress import format_length
+from vocatron.core.provider.serving import icon_warning
 from vocatron.core.report import exit_code_of
 from vocatron.core.status import EXIT_FAILED, EXIT_USAGE
-from vocatron.engines.protocols import DownloadError, SystemProbe
+from vocatron.engines.protocols import DownloadError, LibraryError, Progress, SystemProbe
 from vocatron.stages.alignment import load_alignment
 from vocatron.stages.batch import Hooks, Options, StopFlag, run_batch
+from vocatron.stages.cdg import idle_stages
 from vocatron.stages.config import Config
 from vocatron.stages.doctor import run_checks
+from vocatron.stages.library import BATCH, ScanReport, scan, search
 from vocatron.stages.lyrics import LYRICS_STAGE, approve, load_lyrics
 from vocatron.stages.models import ModelFolder, fetch
 from vocatron.stages.profiles import (
@@ -56,7 +62,8 @@ from vocatron.stages.profiles import (
 )
 from vocatron.stages.progress import TIMINGS_FILE, Tracker
 from vocatron.stages.report import stored_row, write_report_text
-from vocatron.stages.songs import discover
+from vocatron.stages.serve import ServerSetup, prepare_server
+from vocatron.stages.songs import discover, output_folder, with_state_folder
 from vocatron.stages.stage import Engines, Song
 
 
@@ -79,6 +86,11 @@ class Edges:
         probe: Reads ffmpeg and the GPU for ``doctor``.
         clone: The folder of the Vocatron clone, where the default model folder lies and the
             learnt speeds are kept.
+        state: Asks for the state folder of Vocatron for this user, where ``vocatron serve``
+            and ``vocatron library`` keep the index and the work of a music folder unless
+            ``output.folder`` says otherwise. Only they ask, and only then, so that no other
+            command depends on the home folder of the user; ``UsageError`` when the system
+            cannot name it.
         stop: Set by the first Ctrl-C: the batch stops after the stage that is running.
         log: Stream the song logs instead of the live display (``--log``).
     """
@@ -89,6 +101,7 @@ class Edges:
     cwd: Path
     probe: SystemProbe
     clone: Path
+    state: Callable[[], Path]
     stop: StopFlag = field(default_factory=StopFlag)
     log: bool = False
 
@@ -218,7 +231,8 @@ def _batch(songs: list[Song], config: Config, options: Options, edges: Edges) ->
     the work that was finished stays, and the song that was running shows as interrupted.
     """
     engines, console = edges.engines, edges.console
-    tracker = Tracker(engines, choose_display(console, log=edges.log), edges.clone / TIMINGS_FILE)
+    display = choose_display(console, log=edges.log, silent=idle_stages(config))
+    tracker = Tracker(engines, display, edges.clone / TIMINGS_FILE)
     hooks = Hooks(tracker, edges.stop, echo_to(console) if edges.log else None)
     started = engines.clock.monotonic()
     stopped = False
@@ -566,3 +580,172 @@ def run_profiles_copy(
     print_line(edges.console, f"wrote {path}")
     print_line(edges.console, f"check it with: vocatron profiles check {chosen_by}")
     return 0
+
+
+def _plural(count: int, word: str) -> str:
+    """Return ``1 song`` or ``2 songs``."""
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def _scan_lines(report: ScanReport) -> list[str]:
+    """Return the lines that tell what a scan found."""
+    lines = [
+        f"found {_plural(report.found, 'song')}: {report.added} added, "
+        f"{report.changed} changed, {report.removed} removed"
+    ]
+    if report.unreadable:
+        lines.append(
+            f"could not read the tags of {_plural(len(report.unreadable), 'file')} "
+            "(indexed by file name):"
+        )
+        lines.extend(f"  {one.path}: {one.error}" for one in report.unreadable)
+    return lines
+
+
+def _scan_progress(edges: Edges) -> Progress:
+    """Return what prints a line for every batch of files a scan has read."""
+
+    def progress(done: int, total: int) -> None:
+        if done % BATCH == 0 and done < total:
+            print_line(edges.console, f"read {done} of {total} files")
+
+    return progress
+
+
+def _load_for_music(
+    folder: Path, output: str | None, config_file: Path | None, edges: Edges
+) -> Config | int:
+    """Load the configuration of a server or a library command for the music folder ``folder``.
+
+    The output folder lies in the state folder of the user unless the file or ``--output`` sets
+    it (``with_state_folder``), so these commands write nothing into the music folder.
+    """
+    config = _load_or_fail(output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        return with_state_folder(folder, config, edges.state, edges.engines.store)
+    except UsageError as error:  # the system cannot name the state folder of the user
+        return _fail(edges.error_console, [str(error)])
+
+
+def run_library_scan(
+    folder: Path, *, output: str | None, config_file: Path | None, edges: Edges
+) -> int:
+    """Scan a music folder into its library index and print what changed.
+
+    Returns:
+        The exit code: 0 when the scan ran (also when some tags could not be read), 2 on a usage
+        or configuration error or an index that cannot be used.
+    """
+    config = _load_for_music(folder, output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        report = scan(folder, config, edges.engines, _scan_progress(edges))
+    except (UsageError, LibraryError) as error:
+        return _fail(edges.error_console, [str(error)])
+    for line in _scan_lines(report):
+        print_line(edges.console, line)
+    return 0
+
+
+def _song_lines(songs: Sequence[Track]) -> list[str]:
+    """Return one aligned line per song: artist, title and length (``-`` when not known)."""
+    artists = [song.artist or "-" for song in songs]
+    width = max(map(len, artists), default=0)
+    return [
+        f"{artist:<{width}}  {song.title}  {format_length(song.duration)}"
+        for artist, song in zip(artists, songs, strict=True)
+    ]
+
+
+def run_library_search(
+    folder: Path,
+    query: str,
+    limit: int,
+    *,
+    output: str | None,
+    config_file: Path | None,
+    edges: Edges,
+) -> int:
+    """Print the songs of a music folder that match ``query``, best first.
+
+    A folder without an index is scanned first (with the lines of ``library scan``).
+
+    Returns:
+        The exit code: 0 when the search ran (also when nothing matches), 2 on a usage or
+        configuration error or an index that cannot be used.
+    """
+    config = _load_for_music(folder, output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        result = search(folder, config, edges.engines, query, limit, _scan_progress(edges))
+    except (UsageError, LibraryError) as error:
+        return _fail(edges.error_console, [str(error)])
+    if result.scanned is not None:
+        for line in _scan_lines(result.scanned):
+            print_line(edges.console, line)
+    lines = _song_lines(result.songs)
+    for line in lines or ["no songs match"]:
+        print_line(edges.console, line)
+    return 0
+
+
+INSTALL_PROVIDER = (
+    "in a clone of the repository run make setup; an install of the package alone needs its "
+    "extra vocatron[provider]"
+)
+
+Server = Callable[[ServerSetup], int]
+"""Runs a server until it is stopped and returns its exit code (``vocatron.provider.serve.run``)."""
+
+
+def run_serve(
+    folder: Path,
+    *,
+    output: str | None,
+    config_file: Path | None,
+    environ: Mapping[str, str],
+    server: Server | None,
+    edges: Edges,
+) -> int:
+    """Check the start, then serve the songs of a music folder to a party server.
+
+    Args:
+        folder: The music folder.
+        output: Output folder; overrides ``output.folder``.
+        config_file: The configuration file.
+        environ: The environment (``VOCATRON_PROVIDER_KEYS`` holds keys).
+        server: Runs the server, or ``None`` when the extra ``provider`` is not installed.
+        edges: Engines, console and folders.
+
+    Returns:
+        The exit code: 0 after a stop by Ctrl-C, 1 when the server could not start (the port is
+        taken), 2 on a usage or configuration error or when the extra is not installed.
+    """
+    if server is None:
+        return _fail(
+            edges.error_console,
+            ["vocatron serve needs its libraries (Starlette and uvicorn): " + INSTALL_PROVIDER],
+        )
+    config = _load_for_music(folder, output, config_file, edges)
+    if isinstance(config, int):
+        return config
+    try:
+        setup = prepare_server(
+            folder, config, edges.engines, environ, timings=edges.clone / TIMINGS_FILE
+        )
+    except UsageError as error:
+        return _fail(edges.error_console, [str(error)])
+    print_line(
+        edges.console, f"serving {folder} on http://{setup.host}:{setup.port} (Ctrl-C stops)"
+    )
+    print_line(edges.console, f"keeping its index and its work in {output_folder(folder, config)}")
+    if not setup.keys:
+        print_line(edges.console, "no API key is set: every caller on this machine is accepted")
+    warning = icon_warning(setup.host, config.provider.public_url)
+    if warning is not None:
+        print_line(edges.console, f"warning: {warning}")
+    return server(setup)

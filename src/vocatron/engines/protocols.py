@@ -4,7 +4,7 @@ Every protocol has a fake in ``tests/fakes`` so the whole pipeline runs without 
 a real clock in the fast tests.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -13,9 +13,12 @@ from typing import Literal, Protocol
 from vocatron.core.alignment.chunks import Emissions
 from vocatron.core.alignment.job import AcousticResult, AcousticSetup
 from vocatron.core.languages import Detected
+from vocatron.core.library.track import FoundFile, Stamp, Track
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.models import ModelFile
 from vocatron.core.presets import AudioSettings, Preset
+from vocatron.core.provider.downloads import Download
+from vocatron.core.provider.handover import HandedOver
 from vocatron.core.scene import BackgroundMotion
 from vocatron.core.separation.job import SeparationPlan, SeparationResult
 from vocatron.core.separation.rules import Audio, DeviceRequest
@@ -295,6 +298,27 @@ class FileStore(Protocol):
         """List the audio files directly in ``folder`` (no subfolders), sorted by name."""
         ...
 
+    def walk_audio(self, folder: Path, skip: Collection[Path] = ()) -> list[FoundFile]:
+        """List the audio files in ``folder`` and its subfolders with size and modification time.
+
+        Hidden files and folders (names that start with a dot) and the folders in ``skip`` (with
+        everything below them) are left out; so is a file that cannot be looked at, and one whose
+        path is not valid UTF-8 text. Symbolic links to folders are not followed.
+
+        Returns:
+            The files sorted by path, each with its path relative to ``folder`` (``/`` as the
+            separator).
+        """
+        ...
+
+    def stamp(self, path: Path) -> Stamp | None:
+        """Return the size and modification time of the file at ``path`` as they are now.
+
+        A link to a file is followed, as ``walk_audio`` does. ``None`` when there is no file (a
+        folder, a path that does not exist, one that cannot be looked at).
+        """
+        ...
+
     def list_files(self, folder: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """List the files directly in ``folder`` that end in one of ``suffixes``, sorted by name.
 
@@ -331,6 +355,41 @@ class FileStore(Protocol):
         """Delete a file; nothing happens when it does not exist."""
         ...
 
+    def move_into_place(self, source: Path, target: Path) -> None:
+        """Move a file to ``target`` so that ``target`` is there complete or not at all.
+
+        A rename where ``source`` and ``target`` are on one file system. Otherwise a copy under a
+        temporary name without a media suffix (``vocatron.core.provider.handover.temporary_name``)
+        next to ``target``, a rename of the copy, and the deletion of ``source``. Missing folders
+        of ``target`` are made; a file at ``target`` is replaced. After an error ``source`` is
+        still there and no temporary file is left.
+
+        Raises:
+            FileNotFoundError: If ``source`` does not exist.
+            OSError: If the file cannot be moved.
+        """
+        ...
+
+    def delete_folder(self, path: Path) -> None:
+        """Delete a folder with everything in it; nothing happens when it does not exist.
+
+        Symbolic links inside the folder are deleted as links and never followed, so nothing
+        outside the folder is deleted.
+
+        Raises:
+            OSError: If the folder cannot be deleted, or is itself a symbolic link (then nothing
+                is deleted).
+        """
+        ...
+
+    def resolve(self, path: Path) -> Path:
+        """Return ``path`` as it really is: absolute, with symbolic links followed.
+
+        The parts that do not exist are kept as written (``..`` and ``.`` removed), so a folder
+        that is not made yet can be compared with others.
+        """
+        ...
+
     def writable(self, folder: Path) -> bool:
         """Tell whether ``folder`` can be created and written (or already can be written)."""
         ...
@@ -348,6 +407,107 @@ class FileStore(Protocol):
                 by another process (a GPU worker writes to the song log itself): each line once,
                 in the order of the file, the last ones at the latest when ``close`` returns.
                 The lines that were in the file before are not handed on.
+        """
+        ...
+
+
+class LibraryError(Exception):
+    """The library index cannot be used: its schema is too new, or the file is not an index."""
+
+
+class LibraryIndex(Protocol):
+    """The stored index of a music folder (ADR-0059); readable from several threads."""
+
+    def stamps(self) -> dict[str, Stamp]:
+        """Return the size and modification time of every indexed file, by relative path."""
+        ...
+
+    def names(self) -> set[str]:
+        """Return the names in use, each folded with ``str.casefold``."""
+        ...
+
+    def get(self, item_id: str) -> Track | None:
+        """Return the song with this id, or ``None``."""
+        ...
+
+    def count(self) -> int:
+        """Return the number of songs in the index."""
+        ...
+
+    def search(self, query: str, limit: int) -> list[Track]:
+        """Return the songs that match ``query``, best first, at most ``limit``.
+
+        Every word of the query (``vocatron.core.library.search.search_words``) must begin a word
+        of the artist or the title; case does not matter, nor do accents on Latin letters (SQLite's
+        ``unicode61`` tokenizer decides; the fake folds in Python). The order is the relevance
+        SQLite computes (``bm25``), then artist, then title, then path. Any text is a safe query;
+        one without a letter or digit, and a ``limit`` below 1, find nothing.
+        """
+        ...
+
+    def handed_over(self, item_id: str) -> HandedOver | None:
+        """Return the record of the song with this id if it was handed over, else ``None``."""
+        ...
+
+    def record_handover(self, record: HandedOver) -> None:
+        """Store ``record``, replacing the one of the same song (the id).
+
+        Raises:
+            LibraryError: If the index cannot be written.
+        """
+        ...
+
+    def download(self, consumer: str, item_id: str) -> Download | None:
+        """Return the consumer's download of the item, or ``None``."""
+        ...
+
+    def put_download(self, download: Download) -> None:
+        """Store ``download``, replacing the one of the same consumer and item.
+
+        Downloads do not depend on the songs of the index: a scan changes nothing here.
+
+        Raises:
+            LibraryError: If the index cannot be written.
+        """
+        ...
+
+    def downloads_of(self, consumer: str) -> list[Download]:
+        """Return every download of the consumer, ordered by item id."""
+        ...
+
+    def downloads_for(self, item_id: str) -> list[Download]:
+        """Return the downloads of the item of every consumer, ordered by consumer."""
+        ...
+
+    def apply(self, put: Sequence[Track], remove: Sequence[str]) -> None:
+        """Remove the songs with the paths in ``remove``, then add or replace ``put``.
+
+        All in one transaction: readers see the index before or after, never in between. A song
+        is replaced when its id is already in the index.
+
+        Raises:
+            LibraryError: If the index cannot be written.
+        """
+        ...
+
+    def close(self) -> None:
+        """Close the index; calling it again does nothing."""
+        ...
+
+
+class LibraryOpener(Protocol):
+    """Opens the index stored in a file, and makes it when the file is not there."""
+
+    def exists(self, path: Path) -> bool:
+        """Say whether an index is stored at ``path`` (``open`` would make one if not)."""
+        ...
+
+    def open(self, path: Path) -> LibraryIndex:
+        """Open (or make) the index at ``path``; an older schema is migrated.
+
+        Raises:
+            LibraryError: If the file has a newer schema than this Vocatron knows, or is not a
+                library index.
         """
         ...
 

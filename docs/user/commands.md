@@ -8,6 +8,9 @@ vocatron --version
 vocatron make <path>
 vocatron render <path>
 vocatron status <path>
+vocatron library scan <folder>
+vocatron library search <folder> <words>
+vocatron serve <folder>
 vocatron lyrics <path>
 vocatron lyrics show <path>
 vocatron lyrics approve <path>
@@ -53,8 +56,8 @@ vocatron make ~/Music/party --profile neon --preset 16x9-1080
   settings it depends on are unchanged since it last ran: a second `make` on the same folder does
   nothing, and editing a stage file by hand re-runs only what follows it.
 - **Console:** on a terminal, a live line for the batch (songs done, percentage, time elapsed and
-  left) and one for the song in work (stage, its progress, time left), with the finished songs
-  above them. Without a terminal, one plain line per finished stage and song.
+  left) and one for the song in work (what is being done, its progress, time left), with the
+  finished songs above them. Without a terminal, one plain line per finished step and song.
 - **Summary:** every finished song gets one line (state, length, processing time, the shortened
   name, and the reasons or the error), cut to the width of the terminal; then a total follows. The
   same lines go, uncut, to `vocatron-report.txt` in the output folder.
@@ -179,6 +182,92 @@ running   6:30        -  Queen - Innuendo      interrupted in alignment
 3 songs: 1 ok, 0 review, 0 failed, 1 running, 1 interrupted in 7m 12s
 ```
 
+## library
+
+Keeps an index of a whole music folder, so that Vocatron can answer questions about a large
+collection at once instead of reading every file again.
+
+| Command | Does |
+|---|---|
+| `vocatron library scan <folder>` | Builds or updates the index of the music folder (`--output` and `--config` as for `make`, but without them the index lies in your state folder, not in the music folder) and prints how many songs it found, added, changed and removed. |
+| `vocatron library search <folder> <words>` | Prints the songs of the music folder that match the words (artist, title, length), best first; `--limit` (default 50) cuts the list. A folder without an index is scanned first. |
+
+The scan reads the audio files of the folder and of all its subfolders, but not the output folder,
+not hidden files and folders, and not a file whose name is not valid UTF-8 text (rename it to have
+it indexed). The first scan of a large collection reads the tags of every
+file once, which takes a while; a later scan only looks at the size and modification time of each
+file and reads the tags of the files that are new or changed. A file that is gone leaves the
+index (what was made of it stays on disk).
+
+```text
+found 1204 songs: 12 added, 3 changed, 1 removed
+could not read the tags of 1 file (indexed by file name):
+  Rock/broken.mp3: cannot read broken.mp3: not an audio file
+```
+
+- Artist, title and length are those `make` uses: the tags, else the file name split at the first
+  ` - `. A file whose tags cannot be read is listed, and indexed by its file name.
+- Exit code 0 when the scan ran, also when some tags could not be read; 2 for a path that is not a
+  folder, a configuration error, or an index file that a newer Vocatron made or that cannot be
+  opened or written.
+
+### Searching
+
+```text
+$ vocatron library search ~/Music boh rhap
+Queen  Bohemian Rhapsody  5:55
+```
+
+- Every word must begin a word of the artist or the title; the order of the words does not
+  matter, and neither do upper and lower case or accents (`cafe` finds "Café"). Accents are left
+  out only on Latin letters: in other scripts, such as Greek or Cyrillic, type them as in the
+  tag. Part of a word from its middle, and typing errors, find nothing.
+- Quotes, `*`, `-`, `OR` and other signs are no operators: they only separate words. A search
+  without a letter or digit finds nothing. Words that begin with `-` go after `--`
+  (`vocatron library search ~/Music -- -rain`); otherwise they are read as options.
+- The best matches come first (the shorter the artist and title around the words, the better),
+  then by artist and title. A song without an artist shows `-`.
+- The search reads the index as it is; run `library scan` first to see new files. Without an index
+  the search scans the folder first. Nothing found prints `no songs match` and exits with 0.
+
+The index lies in the output folder, which for this command is a folder of its own in your state
+folder unless `output.folder` or `--output` say otherwise: see
+[Files and folders](folders.md#the-library-index) and [What lies where](provider.md#what-lies-where).
+The music folder is only read.
+
+## serve
+
+Serves the songs of a music folder to a karaoke party server as a song provider; see
+[The song provider](provider.md) for what it is and how to add it to Karaoke Eternal.
+
+```sh
+vocatron serve ~/Music/party
+```
+
+| Option | Meaning |
+|---|---|
+| `<folder>` | The music folder. |
+| `--output <folder>` | Output folder, as for `make`; without it (and without `output.folder`) a folder of its own in your state folder. |
+| `--config <file>` | Configuration file; default `vocatron.yaml` in the current folder. |
+
+- It writes nothing into the music folder: the index, the lyrics found online and the work of the
+  songs lie in the output folder, which the command names at the start (see
+  [What lies where](provider.md#what-lies-where)).
+- It needs `provider.handover`, the folder the finished tracks are moved into (see
+  [The song provider](provider.md#the-hand-over-folder)), and refuses to start without it or with a
+  folder that is not allowed: exit code 2.
+- It listens on `provider.host` and `provider.port` and runs until Ctrl-C (or `SIGTERM`), which
+  stops it cleanly with exit code 0: the song that is being made stops after its stage, and the
+  next start goes on from there.
+- API keys come from `provider.keys` and the environment variable `VOCATRON_PROVIDER_KEYS`
+  (separated by commas). A key with a character outside printable ASCII (white space included)
+  stops the start. Without a key the server starts only on a loopback address.
+- It needs the libraries of the extra `provider`, which `make setup` installs in a clone; without
+  them the command says so and exits with 2. Exit code 1: the server could not start, for example
+  because the port is taken. Exit code 2: a folder that is not one, a wrong configuration, a missing or
+  forbidden hand-over folder, a `provider.consumer_path` that is not absolute, or a key that is
+  not allowed.
+
 ## lyrics
 
 Finds and checks the lyrics of a song or of every song of a folder; see [Lyrics](lyrics.md) for
@@ -246,5 +335,5 @@ something needs fixing, 2 on a configuration error.
 | Code | Meaning |
 |---|---|
 | 0 | Every song is `ok` or `review`. |
-| 1 | At least one song is `failed`, or one was interrupted (also by Ctrl-C), or `status` found one that was interrupted (songs that were not run yet do not count), or `doctor` found something to fix, or a model download failed. |
+| 1 | At least one song is `failed`, or one was interrupted (also by Ctrl-C), or `status` found one that was interrupted (songs that were not run yet do not count), or `doctor` found something to fix, or a model download failed, or the server of `serve` could not start (the port is taken). |
 | 2 | The command was used wrongly (an unknown model name, for example), the configuration is wrong (a message names the file, line and column), or the output folder cannot be created. |

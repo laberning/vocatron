@@ -19,7 +19,14 @@ class Summary(NamedTuple):
     covered_branches: int
 
 
-MINIMUM = {"core": 95.0, "lab": 95.0, "stages": 90.0, "cli": 80.0, "engines": 60.0}
+MINIMUM = {
+    "core": 95.0,
+    "lab": 95.0,
+    "stages": 90.0,
+    "cli": 80.0,
+    "provider": 80.0,
+    "engines": 60.0,
+}
 
 
 def layer_of(path: str) -> str | None:

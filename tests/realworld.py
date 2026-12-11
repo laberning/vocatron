@@ -5,11 +5,13 @@ The tests report numbers only: never a line of the lyrics (AGENTS.md).
 
 import math
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
+import demo_songs
 from conftest import corpus_dir
 from vocatron.cli.app import real_engines
 from vocatron.core.alignment.file import AlignmentFile
@@ -67,6 +69,58 @@ def corpus_song(name: str, folder: str = "songs") -> Path:
             f"the corpus folder {folder} has {what} named {name}; see {CORPUS_PAGE}", pytrace=False
         )
     return found[0]
+
+
+@dataclass(frozen=True)
+class DemoFolder:
+    """The first demo song, copied with its lyrics file into a fresh music folder.
+
+    Attributes:
+        audio: The name of the audio file (also the path in the folder).
+        stem: The name of the song without the suffix.
+        folder: The music folder.
+        handover: A fresh folder next to it for the finished tracks (not made).
+        state: A fresh state folder next to it, for what a server keeps (not made): never the
+            state folder of the real user.
+    """
+
+    audio: str
+    stem: str
+    folder: Path
+    handover: Path
+    state: Path
+
+    def listing(self) -> list[str]:
+        """Return the paths below the music folder with their sizes: what must not change."""
+        return sorted(
+            f"{path.relative_to(self.folder).as_posix()}:{path.stat().st_size}"
+            for path in self.folder.rglob("*")
+        )
+
+
+def demo_folder(name: str) -> DemoFolder:
+    """Copy the first demo song and its lyrics file into ``.corpus/demo/<name>-music``.
+
+    The folder, ``<name>-handover`` and ``<name>-state`` next to it are made new. The song is
+    downloaded by ``make demo-songs``; the test is skipped when it is not, and fails when its
+    checksum is wrong.
+    """
+    song = demo_songs.load_songs(demo_songs.SONG_LIST.read_text("utf-8"))[0]
+    audio = corpus_dir().resolve() / "demo" / song.file
+    if not audio.is_file():
+        pytest.skip(f"the demo song is not downloaded: run 'make demo-songs' ({audio})")
+    if demo_songs.sha256_of(audio) != song.sha256:
+        pytest.fail("the downloaded demo song has the wrong checksum: run 'make demo-songs'")
+    folder = audio.parent / f"{name}-music"
+    handover = audio.parent / f"{name}-handover"
+    shutil.rmtree(folder, ignore_errors=True)
+    state = audio.parent / f"{name}-state"
+    shutil.rmtree(handover, ignore_errors=True)
+    shutil.rmtree(state, ignore_errors=True)
+    folder.mkdir()
+    shutil.copy(audio, folder / audio.name)
+    shutil.copy(demo_songs.SONG_LIST.parent / f"{song.stem}.txt", folder / f"{song.stem}.txt")
+    return DemoFolder(audio.name, song.stem, folder, handover, state)
 
 
 def chosen_language(variable: str) -> str | None:

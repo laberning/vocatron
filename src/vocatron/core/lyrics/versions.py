@@ -1,8 +1,8 @@
 """Versions of the lyrics of one song: grouping by text and the choice of the best-supported one.
 
 Several records of the same song usually carry slightly different texts. Records whose texts are
-similar form a group; the group with most members wins, a group with a synced version that fits
-the song wins a tie (Findings, ADR-0008).
+similar form a group. A group with a synced version that fits the song's length wins over groups
+without one; among those the group with most members wins, then the one found first (ADR-0008).
 """
 
 import re
@@ -134,15 +134,22 @@ def _closest(members: list[Candidate], song_duration: float | None) -> Candidate
     )
 
 
-def choose(candidates: list[Candidate], song_duration: float | None) -> Choice | None:
-    """Choose the best-supported version.
+def choose(
+    candidates: list[Candidate], song_duration: float | None, *, length_first: bool = True
+) -> Choice | None:
+    """Choose the version that fits the recording and is best supported.
 
-    The largest group wins; on a tie the group with a synced version that fits the recording, then
-    the group that was found first. Inside the group a fitting synced record is preferred.
+    A group with a synced record that fits the recording's length wins over a group without one,
+    however large; among equals the largest group wins, then the one found first. Without a known
+    length, or when no group has a fitting synced record, the largest group wins. Inside the group
+    a fitting synced record is preferred, else the plain text of the closest length. A plain record
+    of fitting length does not count for the first rule.
 
     Args:
         candidates: The records that match the song.
         song_duration: The length of the song in seconds, if known.
+        length_first: ``False`` gives the earlier rule (the size of the group first, a fitting
+            synced record only on a tie); only the counting tool compares with it.
 
     Returns:
         The choice, or ``None`` when no record has lyrics.
@@ -150,15 +157,13 @@ def choose(candidates: list[Candidate], song_duration: float | None) -> Choice |
     groups = group_versions(candidates)
     if not groups:
         return None
-    ranked = sorted(
-        enumerate(groups),
-        key=lambda item: (
-            -len(item[1]),
-            _synced_fit(item[1], song_duration) is None,
-            item[0],
-        ),
-    )
-    members = ranked[0][1]
+
+    def rank(item: tuple[int, list[Candidate]]) -> tuple[bool, int, bool, int]:
+        order, group = item
+        unfit = _synced_fit(group, song_duration) is None
+        return (unfit and length_first, -len(group), unfit, order)
+
+    members = min(enumerate(groups), key=rank)[1]
     synced = _synced_fit(members, song_duration)
     return Choice(
         chosen=synced or _closest(members, song_duration),

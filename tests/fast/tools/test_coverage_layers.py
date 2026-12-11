@@ -23,6 +23,7 @@ def test_layer_of_reads_the_layer_from_the_path() -> None:
     assert coverage_layers.layer_of("src/vocatron/core/x.py") == "core"
     assert coverage_layers.layer_of("/abs/src/vocatron/cli/app.py") == "cli"
     assert coverage_layers.layer_of("src/vocatron/lab/cdg/analysis.py") == "lab"
+    assert coverage_layers.layer_of("src/vocatron/provider/app.py") == "provider"
     assert coverage_layers.layer_of("src/vocatron/__main__.py") is None
     assert coverage_layers.layer_of("tools/gate.py") is None
     assert coverage_layers.layer_of("src/vocatron/other/x.py") is None
@@ -49,6 +50,14 @@ def test_lab_has_the_minimum_of_core() -> None:
     lines, ok = coverage_layers.check(report(lab=(100, 94)))
     assert not ok
     assert any(line.startswith("lab:") and "below the minimum 95" in line for line in lines)
+
+
+def test_provider_has_the_minimum_of_cli() -> None:
+    _, ok = coverage_layers.check(report(provider=(100, 80)))
+    assert ok
+    lines, ok = coverage_layers.check(report(provider=(100, 79)))
+    assert not ok
+    assert any(line.startswith("provider:") and "below the minimum 80" in line for line in lines)
 
 
 def test_each_layer_has_its_own_minimum() -> None:

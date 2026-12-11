@@ -57,6 +57,20 @@ class CdgSettings(ProfileSettings):
     zipped: bool = False
 
 
+def makes_cdg(config: Config) -> bool:
+    """Tell whether a run with ``config`` makes CD+G: ``cdg`` is among its outputs."""
+    return "cdg" in config.outputs
+
+
+def idle_stages(config: Config) -> frozenset[str]:
+    """Return the stages that are part of every run but make nothing with ``config``.
+
+    The ``cdg`` stage without CD+G among the outputs. They get no line of their own where a
+    song that is made is shown.
+    """
+    return frozenset() if makes_cdg(config) else frozenset({CDG_STAGE})
+
+
 class CdgStage(TypedStage[CdgSettings]):
     """Writes the CD+G file and the MP3 of the song."""
 
@@ -77,7 +91,7 @@ class CdgStage(TypedStage[CdgSettings]):
 
     def settings_from(self, config: Config) -> CdgSettings:
         """Return whether CD+G is on and, if it is, the profile with its overrides."""
-        enabled = "cdg" in config.outputs
+        enabled = makes_cdg(config)
         return CdgSettings(
             enabled=enabled,
             layout_version=LayoutStage.version if enabled else 0,
@@ -90,7 +104,7 @@ class CdgStage(TypedStage[CdgSettings]):
     @override
     def external_inputs(self, ctx: StageContext, config: Config) -> dict[str, str]:
         """Return the hash of the profile's text, when CD+G is on."""
-        return profile_inputs(ctx, config) if "cdg" in config.outputs else {}
+        return profile_inputs(ctx, config) if makes_cdg(config) else {}
 
     @override
     def products(self, ctx: StageContext, stored: StageFile) -> tuple[Path, ...]:

@@ -20,7 +20,7 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0004](0004-test-harness-and-definition-of-done.md) | Test harness and Definition of Done | accepted, in part superseded by ADR-0042 | 2026-10-28 |
 | [ADR-0005](0005-language-support.md) | Language support | accepted | 2026-10-28 |
 | [ADR-0006](0006-pipeline-stages-and-files.md) | Pipeline stages and files | accepted | 2026-10-28 |
-| [ADR-0007](0007-architecture-and-code-quality.md) | Architecture and code quality | accepted, in part superseded by ADR-0042 | 2026-10-28 |
+| [ADR-0007](0007-architecture-and-code-quality.md) | Architecture and code quality | accepted, in part superseded by ADR-0042 and ADR-0058 | 2026-10-28 |
 | [ADR-0008](0008-lyrics-format.md) | Lyrics format | accepted, in part superseded by ADR-0018 | 2026-10-28 |
 | [ADR-0009](0009-style-profiles-and-output-presets.md) | Style profiles and output presets | accepted, in part superseded by ADR-0018, ADR-0022, ADR-0043 and ADR-0048 | 2026-10-28 |
 | [ADR-0010](0010-model-licences.md) | Model licences | accepted | 2026-10-29 |
@@ -71,3 +71,7 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0055](0055-the-start-screen-carries-the-wordmark.md) | The start screen carries the Vocatron wordmark | accepted | 2026-11-16 |
 | [ADR-0056](0056-the-cdg-start-screen-has-its-own-palette.md) | The CD+G start screen has its own palette | accepted | 2026-11-16 |
 | [ADR-0057](0057-the-end-and-break-screens-carry-the-mark.md) | The end and break screens carry the mark | accepted | 2026-11-16 |
+| [ADR-0058](0058-vocatron-is-a-song-provider-for-karaoke-eternal.md) | Vocatron is a song provider for Karaoke Eternal | accepted | 2026-11-30 |
+| [ADR-0059](0059-a-stored-library-index-with-full-text-search.md) | A stored library index with full-text search | accepted | 2026-11-30 |
+| [ADR-0060](0060-songs-are-made-on-request-one-at-a-time.md) | Songs are made on request, one at a time, and handed over as a file | accepted | 2026-11-30 |
+| [ADR-0061](0061-the-provider-wire-contract.md) | The provider wire contract is pinned, modelled and tested here | accepted | 2026-11-30 |

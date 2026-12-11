@@ -105,10 +105,11 @@ def test_requirement_lines_are_split_into_name_and_marker() -> None:
     assert licenses.requirement_name("") == ("", "")
 
 
-def test_only_the_pytorch_extras_of_vocatron_and_no_other_extras_are_followed() -> None:
+def test_only_the_pytorch_and_provider_extras_of_vocatron_are_followed() -> None:
     assert licenses.follows("x", "")
     assert licenses.follows("x", " sys_platform == 'linux'")
     assert licenses.follows("vocatron", ' extra == "cuda"')
+    assert licenses.follows("vocatron", ' extra == "provider"')
     assert not licenses.follows("vocatron", ' extra == "dev"')
     assert not licenses.follows("transformers", ' extra == "cuda"')
 
@@ -116,7 +117,7 @@ def test_only_the_pytorch_extras_of_vocatron_and_no_other_extras_are_followed() 
 def test_the_installed_runtime_dependencies_are_found_and_pass() -> None:
     packages = licenses.installed_packages()
     names = {p.name for p in packages}
-    assert {"pydantic", "numpy", "pyphen"} <= names
+    assert {"pydantic", "numpy", "pyphen", "starlette", "uvicorn"} <= names
     assert "vocatron" not in names
     third_party = (ROOT / "THIRD_PARTY.md").read_text(encoding="utf-8")
     assert [v.package.name for v in licenses.judge(packages, third_party) if not v.ok] == []

@@ -23,9 +23,8 @@ from vocatron.core.lyrics.document import (
     write,
 )
 from vocatron.core.lyrics.file import LyricLine
+from vocatron.core.progress import format_length
 from vocatron.core.syllables import SyllableWord
-
-SECONDS_PER_MINUTE = 60
 
 
 def _tag(seconds: float) -> str:
@@ -77,8 +76,7 @@ def enhanced_lrc(
     if heading.artist:
         tags.append(("ar", heading.artist))
     if heading.duration is not None:
-        whole = round(heading.duration + offset)
-        tags.append(("length", f"{whole // SECONDS_PER_MINUTE}:{whole % SECONDS_PER_MINUTE:02d}"))
+        tags.append(("length", format_length(heading.duration + offset)))
     written: list[Line] = []
     singing = "1"
     groups = [list(group) for _, group in groupby(words, key=lambda word: word.line)]

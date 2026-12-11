@@ -47,14 +47,28 @@ the other, sorted by name. On a terminal you see two live lines and the finished
 ok        5:55   7m 12s  Queen - Radio Ga Ga
 review    4:08   5m 02s  Queen - Under Pressure  (alignment: 14% of words estimated (max 10%))
 [2/5] 40%  elapsed 12m 14s  about 18m 30s left
-Queen - Bicycle Race: separation 41%  about 3m 20s left
+Queen - Bicycle Race: separating singing from music 41%  about 3m 20s left
 ```
 
 | Line | Shows |
 |---|---|
 | Upper | The batch: songs done, percentage, time elapsed and time left. |
-| Lower | The song in work: its stage, how far that stage is, and how long the song still needs. |
+| Lower | The song in work: what is being done, how far that step is, and how long the song still needs. |
 | Above them | The finished songs. |
+
+The steps are the stages of the work, named by what they do:
+
+| Step | Stage |
+|---|---|
+| reading song file | `probe` |
+| getting lyrics | `lyrics` |
+| separating singing from music | `separation` |
+| finding tempo | `tempo` |
+| timing words | `alignment` |
+| splitting syllables | `syllables` |
+| arranging lines | `layout` |
+| making video | `render` |
+| making CD+G | `cdg` (no line when `outputs` has no `cdg`) |
 
 The time left is an estimate from the speed of every stage. It starts from measured defaults and
 learns the speed of your machine and device from every stage that runs (in `.cache/timings.json`
@@ -62,7 +76,7 @@ in the clone of Vocatron, never in git). Stages that will be skipped count zero.
 
 | Mode | Output |
 |---|---|
-| No terminal (a pipe, a file) | The same information as plain lines: one per finished stage and per song. |
+| No terminal (a pipe, a file) | The same information as plain lines: one per finished step (`  getting lyrics: done in 1s`, or `already done` when its result is still current) and per song. |
 | `--log` | The log of every song (its `log.txt`) streams by as it is written: every line, including the detailed lines of the separation and alignment processes, with the name of the song in front. |
 
 ## 3. Read the summary

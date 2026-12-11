@@ -44,7 +44,7 @@ CDGRAPHICS_VERSION := 7.0.0
 # The registry's integrity value of the tarball (sha512, base64); the download is checked against it.
 CDGRAPHICS_INTEGRITY := sha512-bjEV5gX496slsgr8a4O3mhxpDOklgzyhharAA5dV6Adw8obkkA0Xg+MofCE55I4AUIbo0ndNMUVTdRikA3vcpA==
 
-.PHONY: help setup install uninstall env check check-all static fast slow slow-cpu bench bench-accept demo-songs demo-accept summary format dup mutation docs schemas profile-pictures picture-song readme-gif logo social-preview word-voice \
+.PHONY: help setup install uninstall env check check-all static fast slow slow-cpu bench bench-accept demo-songs demo-accept summary format dup mutation docs schemas schemas-provider profile-pictures picture-song readme-gif logo social-preview word-voice \
         ty ci-targets diff-cover licenses history-scan tag-check cdg-js clean
 
 help: ## List the targets
@@ -190,6 +190,10 @@ word-voice: ## Where the voice sounds under every word of a song, numbers only: 
 	@test -n "$(SONG)" || { echo "usage: make word-voice SONG=<work folder> [ROWS=flagged|all|none] [ALL=1]"; exit 1; }
 	$(RUN) python tools/word_voice.py "$(SONG)" --rows $(or $(ROWS),flagged) $(if $(ALL),--all)
 
+lyrics-versions: ## How often the lyrics version chosen by recording length differs from the earlier rule, counts only (calls LRCLIB; Lars runs it): make lyrics-versions MUSIC=<folder>
+	@test -n "$(MUSIC)" || { echo "usage: make lyrics-versions MUSIC=<music folder>"; exit 1; }
+	$(RUN) python tools/lyrics_versions.py "$(MUSIC)"
+
 readme-gif: ## Draw the animation of the default look for the README and the start page (CPU; ffmpeg with libass)
 	$(RUN) python tools/readme_gif.py
 
@@ -201,6 +205,9 @@ social-preview: ## Draw the social preview picture of the repository into .githu
 
 schemas: ## Export the JSON schemas of the stage files to schemas/ (after a schema_version bump)
 	$(RUN) python tools/export_schemas.py
+
+schemas-provider: ## Rewrite the provider wire schemas on purpose (a correction of the reading of API version 0, reviewed in the diff)
+	$(RUN) python tools/export_schemas.py --provider
 
 # An optional test tool (ADR-0025): the JavaScript CD+G player cdgraphics, run unchanged by Node in
 # tests/slow/test_cdg_js.py. No npm install: one tarball, checked against the pinned integrity.

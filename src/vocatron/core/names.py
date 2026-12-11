@@ -4,8 +4,9 @@ A name made here is valid on Linux, macOS and Windows: no forbidden characters, 
 or space, no reserved device name, bounded length. Making a name safe twice changes nothing.
 """
 
+import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from pathlib import PurePath
 
 FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
@@ -17,6 +18,7 @@ RESERVED = frozenset(
 )
 MAX_BYTES = 200  # UTF-8 bytes; leaves room for a suffix and an extension below the 255 limit
 FALLBACK = "untitled"
+ID_LENGTH = 8  # hexadecimal characters of the path hash in a state folder name
 
 
 def _truncate(text: str) -> str:
@@ -45,11 +47,46 @@ def safe_name(text: str) -> str:
     return _truncate(name).strip(" .") or FALLBACK
 
 
+def claim_name(wanted: str, taken: Set[str]) -> str:
+    """Return ``wanted``, or ``wanted`` with `` (2)``, `` (3)`` and so on, the first that is free.
+
+    Names are compared without case. The caller adds the result, folded with ``str.casefold``,
+    to ``taken`` before the next call.
+
+    Args:
+        wanted: The safe name the song would like.
+        taken: The names in use, each folded with ``str.casefold``.
+    """
+    name, number = wanted, 1
+    while name.casefold() in taken:
+        number += 1
+        name = f"{wanted} ({number})"
+    return name
+
+
+def state_folder_name(music: PurePath) -> str:
+    """Return the name of the folder that holds what a server keeps for the music folder ``music``.
+
+    The name is ``<name>-<id>``: the safe name of the folder, and the first 8 hexadecimal
+    characters of the SHA-256 of its path (as ``PurePath.as_posix`` writes it). The caller passes
+    the path as it really is (resolved), so the same folder always gets the same name, and two
+    folders never share one: the name alone would be the same for ``/a/Music`` and ``/b/Music``.
+
+    Args:
+        music: The path of the music folder.
+
+    Returns:
+        A safe folder name, for example ``Music-1a2b3c4d``.
+    """
+    digest = hashlib.sha256(music.as_posix().encode("utf-8")).hexdigest()[:ID_LENGTH]
+    return f"{safe_name(music.name)}-{digest}"
+
+
 def resolve_collisions[P: PurePath](wanted: Mapping[P, str]) -> dict[P, str]:
     """Give every source a unique name, stable for the same set of sources.
 
     Sources are handled in sorted order; the first one keeps its name, later ones with the same
-    name (compared case-insensitively) get `` (2)``, `` (3)`` and so on.
+    name (compared case-insensitively) get `` (2)``, `` (3)`` and so on (``claim_name``).
 
     Args:
         wanted: Source path to the safe name it would like.
@@ -60,11 +97,7 @@ def resolve_collisions[P: PurePath](wanted: Mapping[P, str]) -> dict[P, str]:
     taken: set[str] = set()
     result: dict[P, str] = {}
     for source in sorted(wanted):
-        base = wanted[source]
-        name, number = base, 1
-        while name.casefold() in taken:
-            number += 1
-            name = f"{base} ({number})"
+        name = claim_name(wanted[source], taken)
         taken.add(name.casefold())
         result[source] = name
     return result

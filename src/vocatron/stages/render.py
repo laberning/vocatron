@@ -58,7 +58,8 @@ class RenderStage(TypedStage[RenderSettings]):
     # symbol (ADR-0057)
     # 12: the lyrics.ass of a scroll look with the break screen alone and the lines fading out
     # before it (ADR-0040)
-    version = 12
+    # 13: the length tag of the enhanced LRC rounds halves up, as every length shown
+    version = 13
     inputs = (
         LAYOUT_FILE,
         ASS_FILE,
