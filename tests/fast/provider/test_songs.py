@@ -72,6 +72,16 @@ async def next_events(call: Call) -> list[dict[str, object]]:
                 return data(text)
 
 
+async def opened(call: Call) -> None:
+    """Wait until a stream without a snapshot is open, so that it sees every later event live.
+
+    The headers are sent before the stream subscribes in a thread; an event that comes in between
+    lands in the snapshot instead. The first keepalive comes from the subscription itself.
+    """
+    await call.head()
+    assert await call.chunk() == KEEPALIVE
+
+
 def as_client(app: Starlette) -> TestClient:
     return TestClient(app)
 
@@ -269,7 +279,7 @@ def test_every_accepted_fetch_and_cancel_makes_an_event_on_the_open_stream(
 
     async def test() -> None:
         async with Call(app, STATUS, key=ALPHA_KEY) as call:
-            await call.head()
+            await opened(call)
             for path, body, status in (
                 (FETCH, {"timestamp": 1}, "pending"),
                 (FETCH, {"timestamp": 2}, "pending"),  # a repeat fetch sends the state again
@@ -326,8 +336,8 @@ def test_a_consumer_never_sees_or_changes_the_downloads_of_another(world: FakeWo
             Call(app, STATUS, key=ALPHA_KEY) as alpha,
             Call(app, STATUS, key=BETA_KEY) as beta,
         ):
-            await alpha.head()
-            await beta.head()
+            await opened(alpha)
+            await opened(beta)
             await post(app, FETCH, ALPHA_KEY, {"timestamp": 1, "meta": {"who": "alpha"}})
             await post(app, FETCH, BETA_KEY, {"timestamp": 9, "meta": {"who": "beta"}})
             assert (await post(app, CANCEL, BETA_KEY))[0] == 202  # only beta's own
@@ -378,8 +388,7 @@ def test_a_stream_that_disconnects_is_removed_from_the_hub(world: FakeWorld) -> 
 
     async def test() -> None:
         async with Call(app, STATUS, key=ALPHA_KEY) as call:
-            await call.head()
-            await call.chunk()  # the first keepalive: the stream is open
+            await opened(call)
             assert len(hub) == 1
         assert len(hub) == 0
 
@@ -413,8 +422,7 @@ def test_a_shutdown_ends_the_open_streams(world: FakeWorld) -> None:
 
     async def test() -> None:
         async with Call(app, STATUS, key=ALPHA_KEY) as call:
-            await call.head()
-            await call.chunk()
+            await opened(call)
             service.begin_shutdown()
             rest = await call.text()  # a keepalive may have gone out just before
             assert rest.replace(KEEPALIVE, "") == ""  # the response ended
