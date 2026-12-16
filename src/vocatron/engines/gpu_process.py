@@ -80,19 +80,15 @@ class Supervisor:
     def _probe(self) -> int | None:
         """Run the worker's ``--probe``; any failure counts as no GPU.
 
-        The probe runs in a session of its own like the worker: a first Ctrl-C must not kill it,
-        or the stage it belongs to would quietly run on the CPU.
+        The probe runs apart from the terminal's Ctrl-C like the worker (``run_child``): a first
+        Ctrl-C must not kill it, or the stage it belongs to would quietly run on the CPU.
         """
+        lines: list[str] = []
         try:
-            result = subprocess.run(
-                [*self._command, "--probe"],
-                capture_output=True,
-                text=True,
-                check=True,
-                timeout=PROBE_TIMEOUT,
-                start_new_session=True,
-            )
-            free = json.loads(result.stdout.strip().splitlines()[-1])["free_vram"]
+            ended = run_child([*self._command, "--probe"], PROBE_TIMEOUT, lines.append)
+            if ended.code != 0:
+                return None
+            free = json.loads(lines[-1].strip())["free_vram"]
         except OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError:
             return None
         return free if isinstance(free, int) else None

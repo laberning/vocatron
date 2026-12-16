@@ -33,6 +33,28 @@ FULL_REPORTS = "VOCATRON_FULL_REPORTS"  # "1": full failure reports in stages 2 
 HIDDEN = "(hidden in stage 2 and 3: it may hold lyrics; VOCATRON_FULL_REPORTS=1 shows it)"
 
 
+def can_make_symlinks(folder: Path) -> bool:
+    """Tell whether this account may make a symbolic link in ``folder`` (Windows needs a right)."""
+    target = folder / "symlink-target"
+    target.write_bytes(b"")
+    try:
+        (folder / "symlink-probe").symlink_to(target)
+    except OSError:
+        return False
+    return True
+
+
+@pytest.fixture(autouse=True)
+def skip_without_symlinks(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Skip a test marked ``symlinks`` where the account may not make symbolic links."""
+    if request.node.get_closest_marker("symlinks") is None:
+        return
+    if not can_make_symlinks(tmp_path_factory.mktemp("symlink-probe")):
+        pytest.skip("this account may not make symbolic links (Windows: Developer Mode or admin)")
+
+
 @pytest.fixture(scope="session")
 def tests_state_home(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Return the ``XDG_STATE_HOME`` of every process a test starts (one for the session)."""

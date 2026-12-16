@@ -83,8 +83,9 @@ class CdgStage(TypedStage[CdgSettings]):
     # it is shown in, and a song that is not in time needs review (ADR-0041); 7: symbols the font
     # cannot draw are dropped from title, artist and singer names (ADR-0046); 8: the MP3 gets
     # Duet to Quintet in its TAG frame (ADR-0047); 9: the start screen with the wordmark in pixel
-    # letters, in its own palette that the song's palette replaces when it ends (ADR-0056)
-    version = 9
+    # letters, in its own palette that the song's palette replaces when it ends (ADR-0056); 10:
+    # every letter is drawn where HarfBuzz places it, the cell has the measured width (ADR-0063)
+    version = 10
     inputs = ("syllables.json", "lyrics.json", "song.json", TEMPO_FILE, stem_path("karaoke"))
     output = CDG_FILE
     output_model = CdgFile

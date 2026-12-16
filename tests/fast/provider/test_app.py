@@ -5,11 +5,12 @@ The requests and the expected answers are written by hand from the description o
 """
 
 import socket
+import sys
 from pathlib import Path
 
 import httpx2
 import pytest
-from pytest_socket import SocketBlockedError
+from pytest_socket import SocketBlockedError, SocketConnectBlockedError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
@@ -196,12 +197,21 @@ def test_the_icon_address_follows_the_public_address_or_the_listening_address() 
 
 
 def test_network_sockets_stay_blocked_for_these_tests() -> None:
-    for family in (socket.AF_INET, socket.AF_INET6):
+    if (
+        sys.platform == "win32"
+    ):  # sockets exist there (the loop needs a pair); only loopback connects
         with (
-            pytest.warns(UserWarning, match="socket"),  # the plugin warns as it blocks
-            pytest.raises(SocketBlockedError),
+            socket.socket(socket.AF_INET, socket.SOCK_STREAM) as plain,
+            pytest.raises(SocketConnectBlockedError),
         ):
-            socket.socket(family, socket.SOCK_STREAM)
+            plain.connect(("203.0.113.1", 80))  # a documentation address, never reached
+    else:
+        for family in (socket.AF_INET, socket.AF_INET6):
+            with (
+                pytest.warns(UserWarning, match="socket"),  # the plugin warns as it blocks
+                pytest.raises(SocketBlockedError),
+            ):
+                socket.socket(family, socket.SOCK_STREAM)
     left, right = socket.socketpair()  # what the event loop of the test client needs
     left.close()
     right.close()

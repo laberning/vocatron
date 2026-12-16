@@ -185,7 +185,9 @@ class LayoutStage(TypedStage[LayoutSettings]):
     # screen has the V symbol above its notice (layout.json v15, ADR-0057)
     # 32: in a scroll look a long break is a screen of its own: the column goes, the break screen
     # stands alone, the column comes in from below again (layout.json v16, ADR-0040)
-    version = 32
+    # 33: text is measured with HarfBuzz on every system (ADR-0063); a lyric line is the sum of its
+    # syllables, as libass shapes them (one run per karaoke tag), with the kerning of the font
+    version = 33
     inputs = ("syllables.json", "lyrics.json", "song.json", TEMPO_FILE)
     output = LAYOUT_FILE
     extra_outputs = (ASS_FILE,)

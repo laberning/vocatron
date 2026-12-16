@@ -6,6 +6,7 @@ import pytest
 
 import cdg_analyse
 from fakes.cdg import classic_song
+from fakes.windows import POSIX_PATH_TEXT
 
 
 def make_folder(tmp_path: Path) -> Path:
@@ -25,6 +26,7 @@ def test_vendor_folders_with_cdg_files_are_found(tmp_path: Path) -> None:
     assert [p.name for p in found["Vendor A"]] == ["one.cdg", "two.CDG"]
 
 
+@POSIX_PATH_TEXT
 def test_the_report_has_a_block_per_song_and_per_vendor(tmp_path: Path) -> None:
     report = cdg_analyse.build_report(make_folder(tmp_path))
     assert "song sub/one.cdg: 50.0 s, 3 wiped lines" in report

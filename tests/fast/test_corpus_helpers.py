@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from fakes.windows import POSIX_PATH_TEXT
 from realworld import chosen_language, corpus_path, corpus_song, tempo_ratio
 
 
@@ -51,6 +52,7 @@ def test_a_missing_folder_of_a_present_corpus_skips_and_names_it_and_the_page(
 
 
 @pytest.mark.parametrize("parts", [("songs", "a.lrc"), ("songs", "work", "a.wav")])
+@POSIX_PATH_TEXT
 def test_a_missing_part_of_a_present_folder_fails_and_names_it(
     corpus: Path, parts: tuple[str, ...]
 ) -> None:

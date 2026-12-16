@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import summary
+from fakes.windows import POSIX_PATH_TEXT
 
 RUFF = """tools/gate.py:28:35: RUF100 [*] Unused `noqa` directive
 src/vocatron/core/bad.py:13:5: D103 Missing docstring in public function
@@ -87,6 +88,7 @@ def test_deptry_line_without_line_number() -> None:
     ]
 
 
+@POSIX_PATH_TEXT
 def test_import_linter_violations_point_at_the_importing_line() -> None:
     assert summary.parse_text(IMPORT_LINTER) == [
         "src/vocatron/core/bad.py:3: imports torch (forbidden by a layer contract)",
@@ -165,6 +167,7 @@ def test_main_returns_one_when_something_failed(
     assert "vulture: FAILED" in capsys.readouterr().out
 
 
+@POSIX_PATH_TEXT
 def test_module_path_prefers_a_package_init() -> None:
     assert summary.module_path("vocatron.core") == "src/vocatron/core/__init__.py"
     assert summary.module_path("vocatron.core.nothing") == "src/vocatron/core/nothing.py"

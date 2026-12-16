@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli.config_file import ConfigError, Overrides, load_config
 from vocatron.stages.config import Config, ProbeSettings
 
@@ -23,6 +24,7 @@ def test_without_a_file_the_defaults_apply(world: FakeWorld) -> None:
     assert load_config(world.store, None, CWD) == Config()
 
 
+@POSIX_PATH_TEXT
 def test_the_file_overrides_the_defaults(world: FakeWorld) -> None:
     world.store.add(FILE, b"output:\n  folder: tracks\nprobe:\n  min_duration: 5\n")
     config = load_config(world.store, None, CWD)
@@ -30,17 +32,20 @@ def test_the_file_overrides_the_defaults(world: FakeWorld) -> None:
     assert config.probe == ProbeSettings(min_duration=5)
 
 
+@POSIX_PATH_TEXT
 def test_an_option_overrides_the_file(world: FakeWorld) -> None:
     world.store.add(FILE, b"output:\n  folder: tracks\n")
     assert load_config(world.store, None, CWD, output="cli").output.folder == "/work/cli"
 
 
+@POSIX_PATH_TEXT
 def test_an_explicit_file_is_read_instead_of_the_default(world: FakeWorld) -> None:
     world.store.add(FILE, b"output:\n  folder: tracks\n")
     world.store.add(Path("/other.yaml"), b"output:\n  folder: other\n")
     assert load_config(world.store, Path("/other.yaml"), CWD).output.folder == "/other"
 
 
+@POSIX_PATH_TEXT
 def test_an_explicit_file_must_exist(world: FakeWorld) -> None:
     with pytest.raises(ConfigError) as error:
         load_config(world.store, Path("/nope.yaml"), CWD)
@@ -52,12 +57,14 @@ def test_an_empty_file_means_defaults(world: FakeWorld) -> None:
     assert load_config(world.store, None, CWD) == Config()
 
 
+@POSIX_PATH_TEXT
 def test_a_wrong_type_names_file_line_and_column(world: FakeWorld) -> None:
     messages = errors_of(world, "output:\n  folder: x\nprobe:\n  min_duration: soon\n")
     assert len(messages) == 1
     assert messages[0].startswith("/work/vocatron.yaml:4:3: probe.min_duration: ")
 
 
+@POSIX_PATH_TEXT
 def test_an_unknown_key_is_an_error_at_that_key(world: FakeWorld) -> None:
     messages = errors_of(world, "probe:\n  min_duraton: 3\nextra: [1, 2]\n")
     assert [m.split(": ")[0] for m in messages] == [
@@ -67,11 +74,13 @@ def test_an_unknown_key_is_an_error_at_that_key(world: FakeWorld) -> None:
     assert "probe.min_duraton" in messages[0]
 
 
+@POSIX_PATH_TEXT
 def test_a_value_that_is_not_a_mapping_is_an_error(world: FakeWorld) -> None:
     messages = errors_of(world, "- a\n- b\n")
     assert messages[0].startswith("/work/vocatron.yaml:1:1: ")
 
 
+@POSIX_PATH_TEXT
 def test_invalid_yaml_names_the_position_of_the_problem(world: FakeWorld) -> None:
     messages = errors_of(world, "output:\n  folder: [unclosed\n")
     assert messages[0].startswith("/work/vocatron.yaml:")
@@ -84,6 +93,7 @@ def test_an_invalid_option_is_a_config_error(world: FakeWorld) -> None:
     assert error.value.messages[0].startswith("--output: ")
 
 
+@POSIX_PATH_TEXT
 def test_a_file_that_is_not_text_is_a_config_error(world: FakeWorld) -> None:
     world.store.add(FILE, b"\xff\xfe")
     with pytest.raises(ConfigError) as error:
@@ -91,6 +101,7 @@ def test_a_file_that_is_not_text_is_a_config_error(world: FakeWorld) -> None:
     assert error.value.messages[0].startswith("/work/vocatron.yaml: cannot read: ")
 
 
+@POSIX_PATH_TEXT
 def test_relative_output_folders_are_anchored_where_they_were_written(world: FakeWorld) -> None:
     world.store.add(Path("/etc/vk/settings.yaml"), b"output:\n  folder: tracks\n")
     world.store.add(Path("/work/sub/v.yaml"), b"output:\n  folder: /abs\n")
@@ -107,6 +118,7 @@ def test_relative_output_folders_are_anchored_where_they_were_written(world: Fak
 CLONE = Path("/clone")
 
 
+@POSIX_PATH_TEXT
 def test_the_default_model_folder_lies_in_the_clone(world: FakeWorld) -> None:
     config = load_config(world.store, None, CWD, clone=CLONE)
     assert config.models.folder == "/clone/.cache/models"
@@ -116,6 +128,7 @@ def test_without_a_clone_the_default_model_folder_stays_relative(world: FakeWorl
     assert load_config(world.store, None, CWD).models.folder == ".cache/models"
 
 
+@POSIX_PATH_TEXT
 def test_a_model_folder_in_the_file_is_relative_to_the_file(world: FakeWorld) -> None:
     world.store.add(FILE, b"models:\n  folder: stuff\n")
     assert load_config(world.store, None, CWD, clone=CLONE).models.folder == "/work/stuff"
@@ -132,6 +145,7 @@ def test_the_language_option_overrides_the_file(world: FakeWorld) -> None:
     assert load_config(world.store, None, CWD).lyrics.language == "de"
 
 
+@POSIX_PATH_TEXT
 def test_an_unsupported_language_is_a_config_error(world: FakeWorld) -> None:
     (message,) = errors_of(world, "lyrics:\n  language: fr\n")
     assert message.startswith("/work/vocatron.yaml:2:")
@@ -142,12 +156,14 @@ def test_an_unsupported_language_is_a_config_error(world: FakeWorld) -> None:
     assert "supported: de (German), en (English)" in error.value.messages[0]
 
 
+@POSIX_PATH_TEXT
 def test_the_profiles_folder_is_anchored_at_the_folder_of_the_file(world: FakeWorld) -> None:
     world.store.add(FILE, b"profiles_folder: looks\n")
     assert load_config(world.store, None, CWD).profiles_folder == "/work/looks"
     assert load_config(world.store.__class__(), None, CWD).profiles_folder is None
 
 
+@POSIX_PATH_TEXT
 def test_the_handover_folder_is_anchored_at_the_folder_of_the_file(world: FakeWorld) -> None:
     world.store.add(FILE, b"provider:\n  handover: media\n  consumer_path: media/seen\n")
     config = load_config(world.store, None, CWD)
@@ -158,6 +174,7 @@ def test_the_handover_folder_is_anchored_at_the_folder_of_the_file(world: FakeWo
     assert load_config(world.store.__class__(), None, CWD).provider.handover is None
 
 
+@POSIX_PATH_TEXT
 def test_a_profile_name_stays_a_name_and_a_path_is_anchored(world: FakeWorld) -> None:
     world.store.add(FILE, b"profile: mine\n")
     assert load_config(world.store, None, CWD).profile == "mine"
@@ -167,6 +184,7 @@ def test_a_profile_name_stays_a_name_and_a_path_is_anchored(world: FakeWorld) ->
     assert load_config(world.store, None, CWD).profile == "/work/mine"
 
 
+@POSIX_PATH_TEXT
 def test_the_profile_option_is_anchored_at_the_current_folder(world: FakeWorld) -> None:
     named = load_config(world.store, None, CWD, overrides=Overrides(profile="mine"))
     assert named.profile == "mine"
@@ -180,12 +198,14 @@ def test_the_outputs_default_to_the_video_and_the_file_can_add_cdg(world: FakeWo
     assert load_config(world.store, None, CWD).outputs == ["mp4", "cdg"]
 
 
+@POSIX_PATH_TEXT
 def test_an_unknown_output_name_is_an_error_at_that_item(world: FakeWorld) -> None:
     messages = errors_of(world, "profile: two-line-turns\noutputs:\n  - mp4\n  - wav\n")
     assert messages[0].startswith("/work/vocatron.yaml:4:5: outputs.1: ")
     assert "mp4" in messages[0] and "cdg" in messages[0]
 
 
+@POSIX_PATH_TEXT
 def test_outputs_without_the_video_are_an_error(world: FakeWorld) -> None:
     messages = errors_of(world, "outputs: [cdg]\n")
     assert messages[0].startswith("/work/vocatron.yaml:1:")

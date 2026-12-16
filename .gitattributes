@@ -1,0 +1,3 @@
+# Text files are checked out with LF on every system, Windows included (ADR-0062), so goldens,
+# snapshots and schemas match what is committed.
+* text=auto eol=lf

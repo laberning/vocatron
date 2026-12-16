@@ -6,7 +6,7 @@ What Vocatron cannot do, and short answers to common questions.
 
 | Limit | Detail |
 |---|---|
-| Platform | Linux is the platform it is developed and tested on (WSL2 included). The setup also knows macOS, but it is not tested there and there is no GPU path for it. |
+| Platform | Linux (WSL2 included) is the platform it is developed on, and has a one-command install of a release ([Install a release](install.md#install-a-release-linux-and-wsl2); x86-64, glibc 2.34 or newer). Windows 11 runs it natively, with the fast tests in CI and a demo song tried by hand ([Windows](install.md#windows)). The setup also knows macOS, but it is not tested there and there is no GPU path for it. |
 | Languages | German and English. One language per song; a song in another language fails with a message that names the language, and a song that switches language is not handled (see [Languages](languages.md)). |
 | No editor | To fix a result you fix the lyrics file and run `vocatron make` again. Timings are not edited by hand in the usual workflow (you may edit a stage file, see [Files and folders](folders.md)). |
 | GPU | Strongly recommended: an NVIDIA GPU (CUDA) with 6 GiB of memory at least; other GPUs are not used. Without one the separation runs on the CPU, about 20 times slower. See [Installation](install.md). |
@@ -52,7 +52,7 @@ works without it.
 
 ### Can I run it without a GPU?
 
-Yes, with the CPU build of PyTorch (`make setup TORCH_EXTRA=cpu` or when no NVIDIA GPU is found).
+Yes, with the CPU build of PyTorch (the install script and `make setup` choose it when no NVIDIA GPU is found; `VOCATRON_TORCH=cpu` or `make setup TORCH_EXTRA=cpu` force it).
 With an AMD, Intel or Apple GPU it runs on the CPU, too. A song takes much longer; the separation
 is the slow part.
 

@@ -39,6 +39,7 @@ def run_checks(
             whether LAME is (CD+G).
     """
     encoder = config.audio.encoder
+    kind = probe.setup_kind()
     needed = language_models(config.lyrics.language or DOWNLOAD_LANGUAGE)
     states = {name: models.state(find_model(name), verify=True) for name in needed}
     return [
@@ -48,9 +49,10 @@ def run_checks(
             PRESETS[config.preset].codec,
             needs_aac=encoder == "ffmpeg-aac",
             needs_mp3="cdg" in config.outputs,
+            kind=kind,
         ),
-        fdkaac_check(probe.fdkaac_version(), encoder),
-        *torch_checks(probe.torch_info()),
+        fdkaac_check(probe.fdkaac_version(), encoder, kind),
+        *torch_checks(probe.torch_info(), kind),
         models_check(states),
         output_check(output_folder, writable=store.writable(output_folder)),
     ]

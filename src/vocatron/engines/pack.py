@@ -43,8 +43,5 @@ class ZipPacker:
     @staticmethod
     def _sync(path: Path) -> None:
         """Flush the written zip to disk before it is renamed."""
-        descriptor = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+        with path.open("r+b") as file:  # for writing: Windows syncs no read-only handle
+            os.fsync(file.fileno())

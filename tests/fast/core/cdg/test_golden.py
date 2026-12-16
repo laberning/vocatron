@@ -25,8 +25,8 @@ from vocatron.core.layout.phrases import phrases_from
 from vocatron.core.layout.sample import sample_piece
 from vocatron.core.profiles.model import CLASSIC_PROFILES, parse_profile
 from vocatron.core.scene import TimerElement
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 
 GOLDEN = Path(__file__).resolve().parents[3] / "data" / "cdg"
 SLUGS = ("title", "sung", "change", "break", "countdown", "end")
@@ -37,7 +37,7 @@ FONT = RESOURCES.font_file()
 
 def picture_of(name: str) -> CdgPicture:
     profile = parse_profile(name, RESOURCES.builtin_profile(name) or "")
-    return cdg_picture(made_up_song(), profile, PillowMeasurer(FONT), PillowRasteriser(FONT))
+    return cdg_picture(made_up_song(), profile, HarfBuzzMeasurer(FONT), HarfBuzzRasteriser(FONT))
 
 
 @pytest.fixture(scope="module", params=CLASSIC_PROFILES)
@@ -68,7 +68,7 @@ def test_the_wrapped_line_and_the_timer_match_their_golden_pictures(name: str, s
     profile = parse_profile(name, RESOURCES.builtin_profile(name) or "")
     song, text = sample_piece()  # a long first line and a break of twenty seconds
     phrases = phrases_from(song.words, song.lines, profile.font.case)
-    fit = fit_stream(phrases, text, profile, PillowMeasurer(FONT), PillowRasteriser(FONT))
+    fit = fit_stream(phrases, text, profile, HarfBuzzMeasurer(FONT), HarfBuzzRasteriser(FONT))
     lines = fit.scene.lines()
     if slug == "wrapped":
         assert lines[1].row == 1

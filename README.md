@@ -38,9 +38,26 @@ need some manual tuning.
 
 ## Quick start
 
-Vocatron runs from a clone of this repository; it is not on PyPI. Requirements:
+Vocatron is not on PyPI. On Linux and WSL2 (x86-64) one command installs the latest release for
+your user, without root, with everything it needs: Python, the locked PyTorch (the CUDA build with
+an NVIDIA GPU, the CPU build without), ffmpeg 8 and `fdkaac`. It needs only `curl` and `xz`
+(`sudo apt install curl xz-utils`), about 6 GB of disk space on a CPU machine and 14 GB with an
+NVIDIA GPU.
 
-- Linux (WSL2 works; macOS is not tested), `git`, `make`, `curl`
+```sh
+curl -fsSL https://github.com/laberning/vocatron/releases/latest/download/install.sh | sh
+vocatron doctor              # is this machine ready? (the install ends with it)
+vocatron make ~/Music/party  # every song in the folder becomes a karaoke video
+```
+
+Run the same command again to update (models and timings are kept); remove Vocatron with
+`curl -fsSL https://github.com/laberning/vocatron/releases/latest/download/install.sh | sh -s -- --uninstall`.
+The [install guide](docs/user/install.md) has the details.
+
+To work on Vocatron, or on Windows 11 (PowerShell, `uv`, no `make`: see the
+[install guide](docs/user/install.md#windows)), use a clone. Requirements:
+
+- Linux (WSL2 works), `git`, `make`, `curl`; macOS is not tested
 - ffmpeg 8 or newer with libass and libx264, and `fdkaac`
 - An NVIDIA GPU is recommended (others run on the CPU, much slower)
 
@@ -51,8 +68,7 @@ git clone https://github.com/laberning/vocatron.git
 cd vocatron
 make setup                   # environment, PyTorch and checks; nothing outside the folder
 make install                 # puts the vocatron command on your PATH (~/.local/bin)
-vocatron doctor              # is this machine ready?
-vocatron make ~/Music/party  # every song in the folder becomes a karaoke video
+vocatron doctor
 ```
 
 The models download themselves the first time a song needs them (about 1.6 GB for the models of

@@ -250,10 +250,9 @@ def _line_element(  # the row of a block, where and when it is, and how it moves
     edge, shadow = profile.edge.width * size, profile.shadow.offset * size
     box, pad = _box_in(ctx, popped_width(phrase, measurer, size, profile.pop), size, region)
     spans: list[Span] = []
-    text, before = "", 0.0
+    before = 0.0
     for piece in phrase.pieces:
-        text += piece.text
-        after = measurer.width(text, size)
+        after = before + measurer.width(piece.text, size)  # every syllable is a run of its own
         spans.append(Span(text=piece.text, start=rounded(piece.start), end=rounded(piece.end),
                           x0=rounded(before), x1=rounded(after)))  # fmt: skip
         before = after

@@ -17,6 +17,7 @@ from vocatron.core.lyrics.document import (
     SingerInfo,
     Voice,
     canonical_singers,
+    compose,
     format_time,
     has_singer_marks,
     is_single_singer,
@@ -33,11 +34,17 @@ WORDS = st.text(alphabet="abcdefghijklmnopqrstuvwxyzäöüß ,.!?'", min_size=1,
 )
 TEXT = WORDS.filter(bool)
 SINGING = st.sampled_from(["1", "2", "5", "1,3", "2,4,5", "all"])
-NAMES = st.text(
-    alphabet=st.characters(categories=("L", "N", "P", "S"), exclude_characters="\\\"'"),
-    min_size=1,
-    max_size=12,
-).filter(lambda name: "," not in name and "[" not in name and "]" not in name)
+NAMES = (
+    st.text(
+        alphabet=st.characters(categories=("L", "N", "P", "S"), exclude_characters="\\\"'"),
+        min_size=1,
+        max_size=12,
+    )
+    .filter(lambda name: "," not in name and "[" not in name and "]" not in name)
+    .map(
+        compose  # a parsed document is composed (NFC), so the names of the round trip are too
+    )
+)
 COLOURS = st.from_regex(r"#[0-9a-f]{6}", fullmatch=True)
 SINGERS = st.dictionaries(
     st.integers(1, 5),
@@ -430,3 +437,31 @@ def test_one_singer_is_a_number_and_groups_and_all_are_not() -> None:
     assert is_single_singer("2")
     assert not is_single_singer("1,3")
     assert not is_single_singer("all")
+
+
+DECOMPOSED = "Ko\u0308pfchen in das Wasser, Scha\u0308nzchen in die Ho\u0308h"  # o/a + U+0308
+COMPOSED = "Köpfchen in das Wasser, Schänzchen in die Höh"  # the same text, one code point each
+
+
+def test_decomposed_umlauts_become_one_code_point_each() -> None:
+    assert DECOMPOSED != COMPOSED
+    assert compose(DECOMPOSED) == COMPOSED
+    assert compose(COMPOSED) == COMPOSED  # composed text passes unchanged
+
+
+@given(st.text())
+def test_composing_twice_changes_nothing(text: str) -> None:
+    once = compose(text)
+    assert compose(once) == once
+
+
+@given(st.text().map(compose))
+def test_text_that_is_composed_already_passes_unchanged(text: str) -> None:
+    assert compose(text) == text
+
+
+@pytest.mark.parametrize("kind", ["txt", "lrc"])
+def test_parsing_composes_every_line(kind: Kind) -> None:
+    text = DECOMPOSED if kind == "txt" else f"[00:01.00]{DECOMPOSED}"
+    (line,) = parse(text, kind).lines
+    assert line.text == COMPOSED

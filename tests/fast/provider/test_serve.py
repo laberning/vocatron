@@ -1,6 +1,5 @@
 """Stage 1: ``run`` ends the server cleanly on a signal; the loop of uvicorn is replaced."""
 
-import os
 import signal
 from pathlib import Path
 
@@ -26,7 +25,7 @@ def fake_run(server: uvicorn.Server) -> None:
     if Runs.action == "interrupt":
         raise KeyboardInterrupt
     if Runs.action == "terminate":
-        os.kill(os.getpid(), signal.SIGTERM)
+        signal.raise_signal(signal.SIGTERM)  # os.kill would end a Windows process
     if Runs.action == "signal":
         server.handle_exit(signal.SIGINT, None)
     if Runs.action == "exit":

@@ -265,7 +265,8 @@ def profiles_table(
 def check_line(check: Check) -> Table:
     """Format one ``doctor`` check: a mark, its name, what was found, and the fix if any.
 
-    The text wraps inside its own column, so a long fix stays aligned.
+    The text wraps inside its own column, so a long fix stays aligned; a word longer than the
+    column (the address in the install command, say) is folded onto the next line, never cut.
     """
     mark = Text("\u2713", style="green") if check.ok else Text("\u2717", style="red")
     if check.warning is not None:
@@ -278,7 +279,7 @@ def check_line(check: Check) -> Table:
     grid = Table.grid(padding=(0, 1))
     grid.add_column(width=1)
     grid.add_column(min_width=13, no_wrap=True)
-    grid.add_column()
+    grid.add_column(overflow="fold")
     grid.add_row(mark, check.name, detail)
     return grid
 

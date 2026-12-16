@@ -38,7 +38,9 @@ def analyse_work_folder(folder: Path) -> tuple[list[WordRow], StemVoices] | None
         invalid, or the lead's voice is not plausible.
     """
     try:
-        alignment = AlignmentFile.model_validate_json((folder / ALIGNMENT_FILE).read_text())
+        alignment = AlignmentFile.model_validate_json(
+            (folder / ALIGNMENT_FILE).read_text(encoding="utf-8")
+        )
     except OSError, ValueError:
         return None
     if not (folder / LEAD_STEM).exists() or not (folder / BACKING_STEM).exists():

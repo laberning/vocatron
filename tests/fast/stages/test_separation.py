@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.errors import StageError
 from vocatron.core.models import DEFAULT_VOCALS_MODEL, KARAOKE_MODEL, find_model
 from vocatron.core.separation.file import STEM_NAMES, SeparationFile, stem_path
@@ -56,6 +57,7 @@ def test_the_stage_writes_four_stems_and_separation_json(one: FakeWorld) -> None
     assert file.gains == StemGains()
 
 
+@POSIX_PATH_TEXT
 def test_the_separator_gets_the_models_from_the_model_folder_with_their_pins(
     one: FakeWorld,
 ) -> None:
@@ -234,6 +236,7 @@ def test_the_gains_are_recorded_in_the_stage_file(one: FakeWorld) -> None:
     assert (gains.instrumental, gains.karaoke, gains.lead) == (0.6, 0.55, 1.0)
 
 
+@POSIX_PATH_TEXT
 def test_an_ensemble_hands_both_vocals_models_to_the_separator_with_their_targets(
     one: FakeWorld,
 ) -> None:

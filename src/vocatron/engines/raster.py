@@ -1,4 +1,4 @@
-"""Draws text in the bundled font with Pillow (FreeType) for the CD+G output (ADR-0023)."""
+"""Draws text in the bundled font for the CD+G output, placed by HarfBuzz (ADR-0023, ADR-0063)."""
 
 import math
 from pathlib import Path
@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 from numpy.typing import NDArray
 
-from vocatron.core.font_check import ascent_share, em_per_cell
+from vocatron.core.font_check import ascent_share
+from vocatron.engines.shaping import shaper_for
 
 if TYPE_CHECKING:
     from PIL.ImageFont import FreeTypeFont
@@ -15,38 +16,49 @@ if TYPE_CHECKING:
 FULL = 255
 
 
-class PillowRasteriser:
+class HarfBuzzRasteriser:
     """The coverage of text in a font file at an ASS ``Fontsize``.
 
-    The font is sized as libass sizes it, so the letters have the width the layout measured
-    (``PillowMeasurer``): the em is ``size`` times the font's ``em_per_cell``, and the baseline
-    lies at the font's Windows ascent below the top of the line cell. Pillow is imported and the
-    font read on first use.
+    The text is laid out by HarfBuzz (``TextShaper``), as the measurer does, so the cell has the
+    width the layout measured. Pillow (FreeType) only draws: every piece of the text, a letter, a
+    combining mark on its own or the letters of a ligature, is drawn where HarfBuzz placed it,
+    with Pillow's basic engine so that its own layout never plays a part. The em is ``size``
+    times the font's ``em_per_cell``, and the baseline lies at the font's Windows ascent below
+    the top of the line cell. Pillow is imported and the font read on first use.
     """
 
     def __init__(self, font_file: Path) -> None:
         """Remember the font file; nothing is read until the first text is drawn."""
         self._file = font_file
-        self._metrics: tuple[float, float] | None = None
+        self._shaper = shaper_for(font_file)
+        self._ascent: float | None = None
         self._fonts: dict[float, FreeTypeFont] = {}
 
-    def _scale(self) -> tuple[float, float]:
-        """Return the em per cell pixel and the share of the cell above the baseline."""
-        if self._metrics is None:
-            data = self._file.read_bytes()
-            self._metrics = (em_per_cell(data), ascent_share(data))
-        return self._metrics
+    def _font(self, em: float) -> FreeTypeFont:
+        """Return the font drawn at ``em`` pixels, with Pillow's basic layout engine."""
+        if em not in self._fonts:
+            from PIL import ImageFont  # noqa: PLC0415  # heavy import, lazily
+
+            self._fonts[em] = ImageFont.truetype(
+                str(self._file), em, layout_engine=ImageFont.Layout.BASIC
+            )
+        return self._fonts[em]
 
     def coverage(self, text: str, size: float) -> NDArray[np.uint8]:
         """Return the coverage of ``text`` at ``size``; see ``TextRasteriser.coverage``."""
-        from PIL import Image, ImageDraw, ImageFont  # noqa: PLC0415  # heavy import, lazily
+        from PIL import Image, ImageDraw  # noqa: PLC0415  # heavy import, lazily
 
-        per_cell, ascent = self._scale()
-        em = size * per_cell
-        if em not in self._fonts:
-            self._fonts[em] = ImageFont.truetype(str(self._file), em)
-        font = self._fonts[em]
+        if self._ascent is None:
+            self._ascent = ascent_share(self._file.read_bytes())
+        shaped = self._shaper.shape(text)
+        em = self._shaper.em(size)
+        font = self._font(em)
+        baseline = size * self._ascent
         rows = max(1, round(size))
-        image = Image.new("L", (max(1, math.ceil(font.getlength(text))), rows), 0)
-        ImageDraw.Draw(image).text((0, size * ascent), text, font=font, fill=FULL, anchor="ls")
+        image = Image.new("L", (max(1, math.ceil(shaped.advance * em)), rows), 0)
+        draw = ImageDraw.Draw(image)
+        for piece in shaped.pieces:
+            if not piece.text.isspace():
+                position = (piece.x * em, baseline - piece.y * em)
+                draw.text(position, piece.text, font=font, fill=FULL, anchor="ls")
         return np.asarray(image, dtype=np.uint8)

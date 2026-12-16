@@ -2,11 +2,13 @@
 
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from fakes.system import GOOD_FFMPEG
+from vocatron.core.system import INSTALLED_MARKER
 from vocatron.engines import system
 from vocatron.engines.system import LocalSystemProbe
 
@@ -93,3 +95,21 @@ def test_torch_info_without_a_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_torch_info_without_pytorch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "torch", None)  # makes "import torch" raise ImportError
     assert LocalSystemProbe().torch_info() is None
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_the_probe_knows_whether_this_is_windows(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    monkeypatch.setattr("sys.platform", platform)
+    assert LocalSystemProbe().setup_kind() == ("windows" if platform == "win32" else "clone")
+
+
+def test_the_probe_knows_an_installed_copy_by_its_marker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("sys.platform", "linux")
+    assert LocalSystemProbe(tmp_path).setup_kind() == "clone"
+    (tmp_path / INSTALLED_MARKER).write_text("torch=cpu\n", encoding="utf-8")
+    assert LocalSystemProbe(tmp_path).setup_kind() == "installed"
+    assert LocalSystemProbe().setup_kind() == "clone"

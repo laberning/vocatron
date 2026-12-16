@@ -61,9 +61,9 @@ def main(argv: Sequence[str] | None = None, schema_dir: Path = SCHEMA_DIR) -> in
             print(f"error: {error}", file=sys.stderr)
             return 1
     for name, text in files.items():
-        (schema_dir / name).write_text(text, encoding="utf-8")
+        (schema_dir / name).write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote schemas/{name}")
-    manifest_path.write_text(render_manifest(digests), encoding="utf-8")
+    manifest_path.write_text(render_manifest(digests), encoding="utf-8", newline="\n")
     print(f"wrote schemas/{MANIFEST_NAME}")
     return 0
 

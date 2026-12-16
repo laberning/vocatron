@@ -5,6 +5,8 @@ Each entry carries the reason it is needed. Keep this file short.
 
 from zipfile import ZipInfo
 
+import uharfbuzz
+
 import profile_pictures
 from vocatron.core import ffmpeg_cmd, mp4_tags, presets, scene
 from vocatron.core.alignment.file import AlignedLine
@@ -174,6 +176,10 @@ _ = (
     ZipInfo.create_system,
     ZipInfo.external_attr,
     ZipInfo.compress_type,
+    # HarfBuzz reads the direction, script and language set on a buffer it shapes (engines.shaping).
+    uharfbuzz.Buffer.direction,
+    uharfbuzz.Buffer.script,
+    uharfbuzz.Buffer.language,
     # The decoder shows a frame in colours for the tests of the CD+G output, which decode their
     # own packets back; the analysis works on indices.
     CdgScreen.rgb_frame,

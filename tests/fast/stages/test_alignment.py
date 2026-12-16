@@ -9,6 +9,7 @@ import pytest
 from fakes.acoustic import SECONDS_PER_FRAME
 from fakes.lyrics import ENTCHEN, synced_of
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.alignment import chunks, estimate, hold, mix, unheard, voice
 from vocatron.core.alignment.file import AlignmentFile
 from vocatron.core.alignment.solve import Solution
@@ -78,6 +79,7 @@ def test_every_word_gets_its_start_end_and_confidence(one: FakeWorld) -> None:
     assert file.reasons == []
 
 
+@POSIX_PATH_TEXT
 def test_the_acoustic_model_gets_the_lead_stem_the_pinned_model_and_the_limits(
     one: FakeWorld,
 ) -> None:

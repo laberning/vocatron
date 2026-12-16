@@ -22,7 +22,8 @@ The MIT licence covers Vocatron's code. Model weights keep their own licences, w
 | einops | 0.8 | MIT | Roformer model code |
 | rotary-embedding-torch | 0.9 | MIT | Roformer model code |
 | numpy | 2.5 | BSD-3-Clause (plus 0BSD, MIT, Zlib, CC0-1.0 parts) | audio arrays |
-| pillow | 12.3 | MIT-CMU (HPND), bundles FreeType (FreeType licence) and HarfBuzz and Raqm (MIT) | measuring text in the bundled font for the layout, and drawing it (coverage maps) for the CD+G output (ADR-0023) |
+| pillow | 12.3 | MIT-CMU (HPND), bundles FreeType (FreeType licence) and HarfBuzz and Raqm (MIT) | drawing letters of the bundled font (coverage maps) for the CD+G output, where HarfBuzz places them (ADR-0023, ADR-0063) |
+| uharfbuzz | 0.57 | Apache-2.0; bundles HarfBuzz (MIT) | laying out text in the bundled font on every system: widths with kerning for the layout, the place of every letter and combining mark for the CD+G output (ADR-0063) |
 | soundfile | 0.14 | BSD-3-Clause; bundles libsndfile (LGPL-2.1+) | WAV and FLAC |
 | pydantic | 2.14 | MIT | config, profiles, stage files |
 | ruamel.yaml | 0.19 | MIT | YAML config and profiles |
@@ -71,9 +72,9 @@ documented exception of `make licenses`.
 
 | Program | Licence | Notes |
 |---|---|---|
-| ffmpeg ≥ 8 with libass and libx264 | LGPL-2.1+ core; GPL if built with libx264/libx265; libass ISC | installed by the user and called as a separate program; not bundled, so its build options do not affect Vocatron's licence; `libx264` is the video encoder of the default preset (ADR-0009) |
-| fdkaac (Fraunhofer FDK AAC) | FDK AAC licence (free to use; not GPL-compatible, so not part of standard ffmpeg builds) | installed by the user (`sudo apt install fdkaac`) and called as a separate program for the AAC audio (ADR-0009); not bundled |
-| libmp3lame (LAME) in ffmpeg | LGPL-2.0+ | the MP3 of the CD+G pair is encoded by ffmpeg with libmp3lame (ADR-0024); installed by the user with ffmpeg, called as a separate program, not bundled |
+| ffmpeg ≥ 8 with libass and libx264 | LGPL-2.1+ core; GPL if built with libx264/libx265; libass ISC | called as a separate program; not bundled, so its build options do not affect Vocatron's licence; `libx264` is the video encoder of the default preset (ADR-0009). From a clone, the user installs it. The install script (ADR-0064) downloads BtbN's GPL build of ffmpeg 8.1 (a month-end build of <https://github.com/BtbN/FFmpeg-Builds>) for the user, checks its SHA-256 and unpacks it into Vocatron's own folder; Vocatron ships none of it |
+| fdkaac (Fraunhofer FDK AAC) | FDK AAC licence (free to use; not GPL-compatible, so not part of standard ffmpeg builds) | called as a separate program for the AAC audio (ADR-0009); not bundled. From a clone, the user installs it (`sudo apt install fdkaac`). The install script downloads the Debian packages `fdkaac` (1.0.6-0.1) and `libfdk-aac2` (2.0.2-1) from <https://snapshot.debian.org>, the permanent Debian archive, checks their SHA-256 and unpacks them, with their copyright notes, into Vocatron's own folder. The library's licence allows use and redistribution but grants no patent licence; Vocatron only downloads it from Debian and ships nothing |
+| libmp3lame (LAME) in ffmpeg | LGPL-2.0+ | the MP3 of the CD+G pair is encoded by ffmpeg with libmp3lame (ADR-0024); comes with the user's ffmpeg (the downloaded one has it), called as a separate program, not bundled |
 
 ### Optional test tools (never installed for users, never in git)
 
@@ -160,4 +161,4 @@ Versions as locked in `uv.lock` on 2026-10-28; none is shipped and `make license
 | Zensical | 0.0.73 | MIT | documentation site |
 | mkdocstrings-python | 2.0.10 | ISC | API reference from docstrings |
 
-Other build and test tools: uv 0.13.7 (Apache-2.0 or MIT; downloaded by `make env` into `.tools/`), make. torchaudio 2.11 (BSD-2) is a development dependency only: the stage 2 test compares our CTC alignment with its `forced_align`. It is not imported by Vocatron itself.
+Other build and test tools: uv 0.13.7 (Apache-2.0 or MIT; downloaded by `make env` into `.tools/`, and by the install script into Vocatron's own folder, ADR-0064), make. torchaudio 2.11 (BSD-2) is a development dependency only: the stage 2 test compares our CTC alignment with its `forced_align`. It is not imported by Vocatron itself.

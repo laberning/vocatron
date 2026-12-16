@@ -34,8 +34,36 @@ on every pushed tag that starts with `v` and fails when the tag and the version 
    git push origin main vX.Y.Z
    ```
 
-7. Check that the `tag-check` job of CI is green, then create the GitHub release from the tag
-   with the notes.
+7. Check that the `tag-check` job of CI is green, then make the two files of the release from the
+   tag and create the GitHub release from it with the notes and these files (see below):
+
+   ```sh
+   make release-files REF=vX.Y.Z
+   gh release create vX.Y.Z --notes-file notes.md dist/vocatron-X.Y.Z.tar.gz dist/install.sh
+   ```
+
+## The release files
+
+Every release carries two files next to its notes (ADR-0064):
+
+- `vocatron-X.Y.Z.tar.gz`, the source of the tag (`git archive`, packed without a name or a time,
+  so the same tag always gives the same bytes and the same checksum);
+- `install.sh`, the template `install/install.sh` with the version and the SHA-256 of that
+  archive written into it.
+
+`make release-files REF=vX.Y.Z` writes both into `dist/` (without `REF` it archives `HEAD`).
+The version and the template are read from the ref itself, not from the working tree, so the
+script always fits the archive. A ref without `install/install.sh` is refused: tag a release on a
+commit that has the script.
+The public install command downloads `install.sh` of the *latest* release, so publishing a release
+without the two files breaks it, and a newer release is what everyone gets from then on. Before
+the first release with these files, and whenever the pins in the template change, run the install
+once in a clean container (see `docs/dev/installer.md`).
+
+The pins inside the template are the maintainer's to keep current: uv (the same version as
+`[tool.uv] required-version`, a test checks it), ffmpeg (BtbN's month-end builds; the daily builds
+are deleted, the month-end ones are kept) and the two Debian packages of fdkaac. Every pin is an
+address and a SHA-256; a new one is tried first in a container as described there.
 
 ## The history scan
 

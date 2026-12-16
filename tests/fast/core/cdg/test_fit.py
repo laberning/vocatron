@@ -16,8 +16,8 @@ from vocatron.core.layout import sample
 from vocatron.core.layout.phrases import phrases_from
 from vocatron.core.layout.rules import scene_findings
 from vocatron.core.profiles.model import Profile
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.resources import PackageResources
 
 QUICK = {i: 0.3 for i in range(1, 5)}  # the folk song with 0.3 s between the lines
@@ -130,7 +130,7 @@ def real(look: Profile, piece: sample.Piece, first_only: bool = False) -> Fit:
     """Write the song with the bundled font: page looks need the real size of the letters."""
     song, text = piece
     phrases = phrases_from(song.words, song.lines, look.font.case)
-    tools = PillowMeasurer(FONT), PillowRasteriser(FONT)
+    tools = HarfBuzzMeasurer(FONT), HarfBuzzRasteriser(FONT)
     if first_only:
         return write_step(phrases, text, look, fit_steps(look)[0], *tools)
     return fit_stream(phrases, text, look, *tools)
@@ -171,5 +171,5 @@ def test_a_line_look_is_written_without_clearing_and_a_page_look_clears_first() 
         ("blue-page", True),
     ):
         fit = real(builtin_profile(name), song, first_only=True)
-        plain = build_stream(fit.scene, PillowRasteriser(FONT), fit.step.wipe_columns)
+        plain = build_stream(fit.scene, HarfBuzzRasteriser(FONT), fit.step.wipe_columns)
         assert (fit.written.stream != plain.stream) is clears, name

@@ -35,6 +35,11 @@ def test_the_header_has_the_frame_size_and_one_style_per_colour_set() -> None:
     assert len(script.styles) >= 2
 
 
+def test_the_header_asks_libass_to_kern() -> None:
+    # without it libass draws text unkerned whatever the shaper (ADR-0063)
+    assert "\nKerning: yes\n" in write_ass(entchen_scene())
+
+
 def test_every_lyric_event_starts_and_ends_with_its_line() -> None:
     scene = entchen_scene()
     _, lines, events = lines_and_events(scene)

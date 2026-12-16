@@ -1,8 +1,10 @@
 """Stage 1: ``models``, ``models download``, ``doctor`` and ``make --offline`` on fakes."""
 
+import io
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 from syrupy.assertion import SnapshotAssertion
 
 from fakes.models import returning, tiny_spec
@@ -10,9 +12,11 @@ from fakes.songs import FakeWorld
 from fakes.stages import NeedsModelStage
 from fakes.streams import CLONE, Streams
 from fakes.system import GOOD_ENCODERS, GOOD_FFMPEG
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli.commands import run_doctor, run_make, run_models, run_models_download
+from vocatron.cli.console import check_line
 from vocatron.core.models import DEFAULT_SET, MODELS, ModelSpec, find_model, language_models
-from vocatron.core.system import TorchInfo
+from vocatron.core.system import INSTALL_COMMAND, Check, TorchInfo
 from vocatron.stages import batch, models
 from vocatron.stages.batch import Options
 from vocatron.stages.probe import ProbeStage
@@ -22,6 +26,7 @@ MODELS_BY_NAME = [spec.name for spec in MODELS]
 MUSIC = Path("/music")
 
 
+@POSIX_PATH_TEXT
 def test_models_table_is_golden_when_nothing_is_downloaded(
     world: FakeWorld, snapshot: SnapshotAssertion
 ) -> None:
@@ -58,6 +63,7 @@ def test_models_lists_every_registry_model_with_its_licence(world: FakeWorld) ->
     assert str(MODELS_DIR) in out
 
 
+@POSIX_PATH_TEXT
 def test_models_reports_a_broken_configuration(world: FakeWorld) -> None:
     world.store.add(Path("/work/vocatron.yaml"), b"models:\n  folder: 3\n")
     streams = Streams(world)
@@ -65,6 +71,7 @@ def test_models_reports_a_broken_configuration(world: FakeWorld) -> None:
     assert "/work/vocatron.yaml:2:3: models.folder" in streams.err.getvalue()
 
 
+@POSIX_PATH_TEXT
 def test_the_model_folder_can_be_moved_in_the_configuration(world: FakeWorld) -> None:
     world.store.add(Path("/work/vocatron.yaml"), b"models:\n  folder: stuff\n")
     streams = Streams(world)
@@ -95,6 +102,7 @@ def test_download_says_when_a_model_is_already_there(world: FakeWorld, tiny: Non
     assert streams.out.getvalue() == "bs-roformer-ep317: already present and verified\n"
 
 
+@POSIX_PATH_TEXT
 def test_download_reports_a_broken_configuration(world: FakeWorld) -> None:
     world.store.add(Path("/work/vocatron.yaml"), b"models:\n  folder: 3\n")
     streams = Streams(world)
@@ -138,6 +146,7 @@ def test_doctor_is_happy_when_everything_is_in_place(models_in_place: FakeWorld)
     assert "✗" not in streams.out.getvalue()
 
 
+@POSIX_PATH_TEXT
 def test_doctor_prints_what_to_fix_and_exits_with_one(
     world: FakeWorld, snapshot: SnapshotAssertion
 ) -> None:
@@ -160,6 +169,7 @@ def test_doctor_without_ffmpeg_or_pytorch(world: FakeWorld) -> None:
     assert streams.out.getvalue().count("fix:") == 5  # ffmpeg, libass, encoders, PyTorch, models
 
 
+@POSIX_PATH_TEXT
 def test_doctor_checks_the_output_option(world: FakeWorld) -> None:
     world.store.unwritable.add(Path("/locked"))
     streams = Streams(world)
@@ -281,3 +291,38 @@ def test_doctor_asks_for_lame_only_when_cdg_is_on(models_in_place: FakeWorld) ->
     streams = Streams(models_in_place)
     assert run_doctor(output=None, config_file=None, edges=streams.edges) == 1
     assert "libmp3lame" in streams.out.getvalue()
+
+
+def test_doctor_on_windows_names_commands_that_exist_there(world: FakeWorld) -> None:
+    world.probe.kind = "windows"
+    world.probe.fdkaac = None
+    world.probe.torch = TorchInfo("2.14.1+cpu", None, None, None)
+    streams = Streams(world)
+    assert run_doctor(output=None, config_file=None, edges=streams.edges) == 1
+    shown = streams.out.getvalue()
+    assert "no fdkaac package for Windows" in shown
+    assert "uv sync --locked --extra cuda" in shown
+    assert "make env" not in shown
+
+
+def test_doctor_in_an_installed_copy_names_the_install_command_and_never_make(
+    world: FakeWorld,
+) -> None:
+    world.probe.kind = "installed"
+    world.probe.version = None
+    world.probe.fdkaac = None
+    world.probe.torch = None
+    streams = Streams(world)
+    assert run_doctor(output=None, config_file=None, edges=streams.edges) == 1
+    shown = " ".join(streams.out.getvalue().split())
+    assert "make" not in shown
+    assert INSTALL_COMMAND in shown
+
+
+def test_a_long_command_in_a_fix_is_folded_in_a_narrow_terminal_never_cut() -> None:
+    out = io.StringIO()
+    console = Console(file=out, width=80, color_system=None)
+    console.print(check_line(Check("GPU", "none found", f"Run '{INSTALL_COMMAND}'.")))
+    shown = out.getvalue()
+    assert "\u2026" not in shown
+    assert INSTALL_COMMAND.replace(" ", "") in "".join(shown.split())

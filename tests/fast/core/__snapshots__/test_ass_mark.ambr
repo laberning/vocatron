@@ -7,6 +7,7 @@
   PlayResX: 960
   PlayResY: 720
   WrapStyle: 2
+  Kerning: yes
   ScaledBorderAndShadow: yes
   YCbCr Matrix: None
   
@@ -69,6 +70,7 @@
   PlayResX: 960
   PlayResY: 720
   WrapStyle: 2
+  Kerning: yes
   ScaledBorderAndShadow: yes
   YCbCr Matrix: None
   

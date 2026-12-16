@@ -23,7 +23,7 @@ from vocatron.core.scene import BackgroundMotion
 from vocatron.core.separation.job import SeparationPlan, SeparationResult
 from vocatron.core.separation.rules import Audio, DeviceRequest
 from vocatron.core.song import MediaTags, Tags
-from vocatron.core.system import TorchInfo
+from vocatron.core.system import SetupKind, TorchInfo
 
 AUDIO_SUFFIXES = (".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a")
 
@@ -545,6 +545,10 @@ class SystemProbe(Protocol):
 
     def fdkaac_version(self) -> str | None:
         """Return the first line of ``fdkaac --help`` (its version), or ``None`` if missing."""
+        ...
+
+    def setup_kind(self) -> SetupKind:
+        """Return how this copy was set up, so the fixes name commands that exist there."""
         ...
 
 

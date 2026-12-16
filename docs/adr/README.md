@@ -75,3 +75,6 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0059](0059-a-stored-library-index-with-full-text-search.md) | A stored library index with full-text search | accepted | 2026-11-30 |
 | [ADR-0060](0060-songs-are-made-on-request-one-at-a-time.md) | Songs are made on request, one at a time, and handed over as a file | accepted | 2026-11-30 |
 | [ADR-0061](0061-the-provider-wire-contract.md) | The provider wire contract is pinned, modelled and tested here | accepted | 2026-11-30 |
+| [ADR-0062](0062-windows-is-a-supported-system.md) | Windows is a supported system | accepted | 2026-12-14 |
+| [ADR-0063](0063-text-is-laid-out-with-harfbuzz-on-every-system.md) | Text is laid out with HarfBuzz on every system | accepted | 2026-12-15 |
+| [ADR-0064](0064-an-install-script-for-linux-and-wsl.md) | An install script for Linux and WSL | accepted | 2026-12-15 |

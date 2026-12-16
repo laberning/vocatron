@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import sys
 from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
@@ -21,8 +22,9 @@ from vocatron.stages.library import library_file, scan
 from vocatron.stages.serve import ServerSetup
 from vocatron.stages.songs import with_state_folder
 
-MUSIC = Path("/music")
-HANDOVER = Path("/media/handover")
+ROOT = Path("C:/") if sys.platform == "win32" else Path("/")  # the provider's rule: a drive there
+MUSIC = ROOT / "music"
+HANDOVER = ROOT / "media" / "handover"
 SONG = "Artist - Title.mp3"
 OTHER = "Other - Tune.mp3"
 SONG_ID = item_id(SONG)

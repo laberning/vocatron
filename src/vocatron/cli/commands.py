@@ -42,6 +42,7 @@ from vocatron.core.progress import format_length
 from vocatron.core.provider.serving import icon_warning
 from vocatron.core.report import exit_code_of
 from vocatron.core.status import EXIT_FAILED, EXIT_USAGE
+from vocatron.core.system import provider_missing_problem
 from vocatron.engines.protocols import DownloadError, LibraryError, Progress, SystemProbe
 from vocatron.stages.alignment import load_alignment
 from vocatron.stages.batch import Hooks, Options, StopFlag, run_batch
@@ -693,11 +694,6 @@ def run_library_search(
     return 0
 
 
-INSTALL_PROVIDER = (
-    "in a clone of the repository run make setup; an install of the package alone needs its "
-    "extra vocatron[provider]"
-)
-
 Server = Callable[[ServerSetup], int]
 """Runs a server until it is stopped and returns its exit code (``vocatron.provider.serve.run``)."""
 
@@ -728,7 +724,10 @@ def run_serve(
     if server is None:
         return _fail(
             edges.error_console,
-            ["vocatron serve needs its libraries (Starlette and uvicorn): " + INSTALL_PROVIDER],
+            [
+                "vocatron serve needs its libraries (Starlette and uvicorn): "
+                + provider_missing_problem(edges.probe.setup_kind())
+            ],
         )
     config = _load_for_music(folder, output, config_file, edges)
     if isinstance(config, int):

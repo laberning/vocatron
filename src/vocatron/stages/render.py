@@ -59,7 +59,9 @@ class RenderStage(TypedStage[RenderSettings]):
     # 12: the lyrics.ass of a scroll look with the break screen alone and the lines fading out
     # before it (ADR-0040)
     # 13: the length tag of the enhanced LRC rounds halves up, as every length shown
-    version = 13
+    # 14: the layout is measured with HarfBuzz, and libass draws with the kerning of the font: the
+    # ``ass`` filter with the complex shaper and ``Kerning: yes`` in the header (ADR-0063)
+    version = 14
     inputs = (
         LAYOUT_FILE,
         ASS_FILE,

@@ -23,6 +23,17 @@ import numpy as np
 from vocatron.core.separation.rules import EXIT_FAILED, EXIT_OUT_OF_MEMORY
 
 HANG_SECONDS = 30
+WINDOWS = sys.platform == "win32"
+OWN_SESSION = "unasked" if WINDOWS else "True"
+"""What the worker reports about its session: Windows has none to ask (``test_child`` checks how
+a child is started there)."""
+KILLED_TEXT = "code 9" if WINDOWS else "signal 9"
+"""How the parent names a worker that was killed: Windows has no signal to name."""
+
+
+def session_of_this_process() -> str:
+    """Return whether this process leads its own session, as the log of the worker says it."""
+    return "unasked" if WINDOWS else str(os.getsid(0) == os.getpid())
 
 
 def write_result(job: dict[str, object], result: Path, mode: str) -> None:
@@ -51,11 +62,18 @@ def write_result(job: dict[str, object], result: Path, mode: str) -> None:
     result.write_text(json.dumps(answer), encoding="utf-8")
 
 
+def kill_itself() -> None:
+    """End the process the hard way: SIGKILL, or on Windows, which has none, exit with code 9."""
+    if WINDOWS:
+        os._exit(9)
+    os.kill(os.getpid(), signal.SIGKILL)
+
+
 def main(mode: str, free: str, target: str) -> int:
     if target == "--probe":
         if "FAKE_PROBE_LOG" in os.environ:
             with Path(os.environ["FAKE_PROBE_LOG"]).open("a", encoding="utf-8") as probes:
-                probes.write(f"probe own_session={os.getsid(0) == os.getpid()}\n")
+                probes.write(f"probe own_session={session_of_this_process()}\n")
         print(
             "not json"
             if mode == "badprobe"
@@ -66,7 +84,7 @@ def main(mode: str, free: str, target: str) -> int:
     with Path(job["log_path"]).open("a", encoding="utf-8") as log:
         log.write(
             f"fake worker: {mode} on {job['device']}, keep_backing={job.get('keep_backing')}, "
-            f"own_session={os.getsid(0) == os.getpid()}\n"
+            f"own_session={session_of_this_process()}\n"
         )
     result = Path(job["result_path"])
     print("a line the libraries print for their own reasons", flush=True)
@@ -77,7 +95,7 @@ def main(mode: str, free: str, target: str) -> int:
     if mode == "oom":
         return EXIT_OUT_OF_MEMORY
     if mode == "killed":
-        os.kill(os.getpid(), signal.SIGKILL)
+        kill_itself()
     if mode == "hang":
         time.sleep(HANG_SECONDS)
     if mode == "garbage":

@@ -25,7 +25,7 @@ flowchart LR
 | Presets | `vocatron.core.presets` | Frame size, codec and quality; the audio settings and their defaults. |
 | Scene | `vocatron.core.scene` | Screens with timed elements; `Scene.visible_at(t)`, `LineElement.wipe_front(t)`. |
 | Layout | `vocatron.core.layout` | `phrases` (lines and their singers, `shifted`), `intro` (the silent intro), `fit` (split and shrink), `place` (slots and times in line mode), `pages` (page mode: cutting and times), `cards` (title, break, end, countdown, progress bar, timer), `mark` (the start and end screens with the wordmark, the break screen's symbol), `build` (everything). |
-| Measuring | `vocatron.core.measure`, `vocatron.engines.measure` | The `TextMeasurer` protocol; Pillow measures the bundled font. |
+| Measuring | `vocatron.core.measure`, `vocatron.engines.measure` | The `TextMeasurer` protocol; `engines.shaping` shapes the bundled font with HarfBuzz (`uharfbuzz`), kerning and ligatures of the font, the same on every system, and the width is the shaped advance in ems times `Fontsize` times `em_per_cell` ([ADR-0063](../adr/0063-text-is-laid-out-with-harfbuzz-on-every-system.md)). |
 | ASS | `vocatron.core.ass` | `write` writes the scene as ASS, `mark` draws the wordmark screens and the V symbol, `tags` holds the small pieces both writers share, `parse` reads it back for the tests, `timing` holds the centisecond helpers. |
 | Wordmark | `vocatron.core.wordmark`, `vocatron.core.logo` | The letters of the wordmark and the V symbol as polygons with their colours, and the SVG text of the logo files made from the same polygons ([ADR-0055](../adr/0055-the-start-screen-carries-the-wordmark.md)). |
 | LRC | `vocatron.core.lrc` | The enhanced LRC, on the writer of ADR-0008. |
@@ -214,9 +214,29 @@ title, artist and singer names (`vocatron.core.layout.start_text`), so the rende
 only the last safety net.
 
 libass sizes a font so that the Windows ascent plus descent of the face is the `Fontsize`
-(`em_per_cell`: 1000 / 1519 for Noto Sans). The measurer takes the advance width of a text at a
-large size from Pillow and scales it; a stage 2 test renders frames with libass and checks that
-the ink lies inside the boxes the layout predicted.
+(`em_per_cell`: 1000 / 1519 for Noto Sans). The measurer shapes a text in ems with HarfBuzz and
+scales it.
+
+libass kerns only when it is asked to (ADR-0063). The video filter is `ass` with
+`shaping=complex` (the `subtitles` filter has no shaping option, and its default differs between
+ffmpeg builds: kerning on the Windows build, none on the Ubuntu one), and the ASS header has
+`Kerning: yes`. libass then shapes with HarfBuzz and applies the `kern` feature, like Vocatron's
+own shaping. It shapes one run at a time, and **every karaoke tag with a duration (`\k`, `\kf`)
+and every change of colour or size starts a new run**: kerning pairs and ligatures do not reach
+across the boundary of two syllables. A lyric line is therefore as wide as the sum of its
+syllables measured one by one (`core.measure.runs_width`, used for `Span.x0`/`x1`, the room of a
+popping word, the fitting and the box), while a line without karaoke tags (a card, a lead-in
+preview) is as wide as its text measured whole. A tag of no duration starts no run, so libass
+joins such a syllable to the one before it: a syllable shorter than a centisecond, the syllables
+already sung when an event starts in the middle of a line (a glide of a scroll look), and a line
+shown plain after it was sung (the last part of a scroll look, a line that slides out) are kerned
+across those boundaries. They are drawn that much narrower than measured, and their letters move
+when the event changes: under a pixel in lowercase text (the bundled font kerns a few lowercase
+pairs by 2 % of an em, and nothing across a space), up to about 3 px at 1080p in a line of
+capitals such as `TA-VER-NE`. Kerning pairs make text narrower but for a rare few (`AJ`), so the
+box, measured with the runs, still holds the text. A stage 2 test renders lines of kerned capital
+pairs with and without the karaoke tags and checks the ink width against the prediction (within
+2.5 px); the same stage 2 tests check that the ink lies inside the boxes the layout predicted.
 
 ## The rules
 

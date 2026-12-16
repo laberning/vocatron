@@ -83,6 +83,11 @@ class Phrase:
         return self.pieces[-1].end
 
     @property
+    def runs(self) -> tuple[str, ...]:
+        """The texts libass shapes one by one: every syllable starts a run (``runs_width``)."""
+        return tuple(piece.text for piece in self.pieces)
+
+    @property
     def text(self) -> str:
         """The line as written."""
         return "".join(piece.text for piece in self.pieces)

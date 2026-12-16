@@ -1,6 +1,6 @@
 """A system probe with canned answers."""
 
-from vocatron.core.system import TorchInfo
+from vocatron.core.system import SetupKind, TorchInfo
 
 GOOD_FFMPEG = """ffmpeg version 8.0.1-3ubuntu2 Copyright (c) 2000-2025 the FFmpeg developers
 built with gcc 15
@@ -25,6 +25,7 @@ class FakeSystemProbe:
         self.encoders: str | None = GOOD_ENCODERS
         self.torch: TorchInfo | None = GOOD_TORCH
         self.fdkaac: str | None = GOOD_FDKAAC
+        self.kind: SetupKind = "clone"
 
     def ffmpeg_version(self) -> str | None:
         return self.version
@@ -37,3 +38,6 @@ class FakeSystemProbe:
 
     def fdkaac_version(self) -> str | None:
         return self.fdkaac
+
+    def setup_kind(self) -> SetupKind:
+        return self.kind

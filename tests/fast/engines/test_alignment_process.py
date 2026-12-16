@@ -110,7 +110,7 @@ def test_a_forced_gpu_that_is_not_there_is_an_error(tmp_path: Path) -> None:
     ("mode", "kind", "text"),
     [
         ("fail", "alignment-failed", "code 1"),
-        ("killed", "alignment-failed", "signal 9"),
+        ("killed", "alignment-failed", fake_worker.KILLED_TEXT),
         ("oom", "out-of-memory", "ran out of memory"),
         ("noresult", "alignment-failed", "no valid result"),
         ("garbage", "alignment-failed", "no valid result"),

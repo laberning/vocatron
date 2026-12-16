@@ -37,6 +37,21 @@ jobs:
           name: reports-fast
           path: reports/
 
+  # The fast tests on Windows with the CPU build (ADR-0062); no make there, so uv runs pytest.
+  fast-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: choco install ffmpeg --no-progress -y  # some fast tests decode with the real ffmpeg
+      - run: uv sync --locked --extra cpu
+      - run: uv run --locked --extra cpu pytest tests/fast -n auto --maxprocesses=4 -p no:cacheprovider --junitxml=reports/fast-windows.xml
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-fast-windows
+          path: reports/
+
   dup:
     runs-on: ubuntu-26.04
     steps:

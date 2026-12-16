@@ -47,9 +47,9 @@ from vocatron.engines.files import LocalFileStore
 from vocatron.engines.language import LinguaDetector
 from vocatron.engines.library_db import SqliteLibrary
 from vocatron.engines.lrclib import LrclibSource
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.pack import ZipPacker
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.render import FfmpegRenderer
 from vocatron.engines.resources import PackageResources
 from vocatron.engines.separation.process import ProcessSeparator
@@ -135,8 +135,8 @@ def real_engines() -> Engines:
         language=LinguaDetector(),
         separator=ProcessSeparator(),
         acoustic=ProcessAcousticModel(),
-        measurer=PillowMeasurer(resources.font_file()),
-        rasteriser=PillowRasteriser(resources.font_file()),
+        measurer=HarfBuzzMeasurer(resources.font_file()),
+        rasteriser=HarfBuzzRasteriser(resources.font_file()),
         renderer=renderer,
         mp3=renderer,
         packer=ZipPacker(),
@@ -153,7 +153,7 @@ def real_edges() -> Edges:
         console=Console(),
         error_console=Console(stderr=True),
         cwd=Path.cwd(),
-        probe=LocalSystemProbe(),
+        probe=LocalSystemProbe(clone_folder()),
         clone=clone_folder(),
         state=state_folder,  # asked only by serve and library
     )

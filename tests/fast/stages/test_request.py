@@ -8,6 +8,7 @@ import pytest
 
 from fakes.library import InMemoryIndex
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.errors import UsageError
 from vocatron.core.library.track import Track, item_id
 from vocatron.core.progress import SpeedEntry, Timings
@@ -359,6 +360,7 @@ def test_the_reported_path_is_below_the_consumer_path_when_one_is_set(world: Fak
     assert again.path == "/data/media/Artist - Title.mp4"
 
 
+@POSIX_PATH_TEXT
 def test_a_request_needs_a_hand_over_folder_outside_the_music_and_output_folders(
     world: FakeWorld,
 ) -> None:
@@ -378,6 +380,7 @@ def test_a_request_needs_a_hand_over_folder_outside_the_music_and_output_folders
     assert world.renderer.requests == []
 
 
+@POSIX_PATH_TEXT
 def test_the_folders_are_compared_with_their_links_followed(world: FakeWorld) -> None:
     track = track_of(world)
     world.store.links[HANDOVER] = Path("/out/tracks")  # a link into the output folder

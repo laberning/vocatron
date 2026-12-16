@@ -59,7 +59,9 @@ flowchart TB
   them before the stage runs.
 - Lyrics: everything that decides is pure and lives in `vocatron.core.lyrics` (the format of
   [ADR-0008](../adr/0008-lyrics-format.md), cleaning, matching, version choice, the status table, the
-  approval rule, the mark of a file Vocatron wrote in `vocatron.core.lyrics.origin`); LRCLIB
+  approval rule, the mark of a file Vocatron wrote in `vocatron.core.lyrics.origin`; all text is
+  composed to NFC in `document.compose`, called by `parse_numbered`, the one entry of a lyrics file
+  and of a lookup record, so the file of the user is never rewritten for it); LRCLIB
   (urllib3) and lingua are engines with fakes, and `vocatron.stages.lyrics` wires them together. Test lyrics are public-domain folk songs only (`tests/fakes/lyrics.py`).
   `choose` ranks the groups of similar texts by (has a synced record that fits the length within
   2 s, size, order found); `length_first=False` is the earlier rule, kept for
@@ -85,7 +87,8 @@ flowchart TB
 - Video: the layout is a pure function from syllable times, singers, song info and a style profile to
   a scene (`vocatron.core.layout`, `vocatron.core.scene`); the scene is written as `layout.json` and
   as an ASS file, and the `Renderer` engine (`vocatron.engines.render`) runs ffmpeg with libass and
-  `fdkaac` on them. Text is measured in the bundled font by a `TextMeasurer` engine (Pillow). The
+  `fdkaac` on them. Text is measured in the bundled font by a `TextMeasurer` engine (HarfBuzz,
+  [ADR-0063](../adr/0063-text-is-laid-out-with-harfbuzz-on-every-system.md)). The
   rules of the classic presentation are checked on the scene without rendering. See
   [Layout and video](video.md).
 - Batch: `vocatron.stages.batch` runs the songs one after the other and tells a `ProgressSink`

@@ -102,12 +102,13 @@ def recorder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Recorder:
     def popen(command: tuple[str, ...], **_: object) -> FakeProcess:
         return FakeProcess(found, command)
 
-    def killpg(pid: int, signal: int) -> None:
-        assert pid == FAKE_PID  # never a real process group
-        del signal
+    def end_tree(process: FakeProcess) -> None:
+        assert process.pid == FAKE_PID  # never a real process group or tree
+        process.kill()
 
     monkeypatch.setattr(render_module.subprocess, "Popen", popen)
-    monkeypatch.setattr(child_module.os, "killpg", killpg)
+    monkeypatch.setattr(child_module, "_end_tree", end_tree)
+    monkeypatch.setattr(child_module, "WAIT_SLICE", 1e9)  # a fake that times out does so at once
     return found
 
 

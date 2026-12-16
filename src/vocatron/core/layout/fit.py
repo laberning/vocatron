@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from vocatron.core.layout.phrases import Phrase, Piece, Turn
-from vocatron.core.measure import TextMeasurer
+from vocatron.core.measure import TextMeasurer, runs_width
 from vocatron.core.profiles.model import Pop
 
 SHRINK_MARGIN = 0.999  # a shrunk line ends a hair inside the limit, so rounding never tips it over
@@ -38,31 +38,36 @@ class Fitted:
         return self.rows or (self.phrase,)
 
 
-def _words(phrase: Phrase) -> list[tuple[str, float]]:
-    """Return the words of a phrase, each with the time its first syllable starts."""
-    words: list[tuple[str, float]] = []
-    start, text = 0.0, ""
+def _words(phrase: Phrase) -> list[tuple[tuple[str, ...], float]]:
+    """Return the words of a phrase as their syllables, each with the time its first one starts.
+
+    The space after a word is not part of it.
+    """
+    words: list[tuple[tuple[str, ...], float]] = []
+    start = 0.0
+    runs: tuple[str, ...] = ()
     for piece in phrase.pieces:
-        start = piece.start if not text else start
-        text += piece.text
+        start = piece.start if not runs else start
+        runs = (*runs, piece.text)
         if piece.text.endswith(" "):
-            words.append((text.rstrip(), start))
-            text = ""
-    if text:
-        words.append((text.rstrip(), start))
+            words.append(((*runs[:-1], runs[-1].rstrip()), start))
+            runs = ()
+    if runs:  # the last word: no space after it, or the loop would have taken it
+        words.append((runs, start))
     return words
 
 
 def pop_room(phrase: Phrase, measurer: TextMeasurer, size: float, pop: Pop) -> float:
     """Return how much wider than its text a line gets while its words pop (ADR-0032).
 
-    A word grows by ``pop.scale - 1`` of its width and pushes the rest of the line to the right.
-    Words that start within ``pop.time`` of each other may be grown together, so the room is the
-    largest total width of such words, times the growth.
+    A word grows by ``pop.scale - 1`` of its width (the sum of its syllables, as libass shapes
+    them) and pushes the rest of the line to the right. Words that start within ``pop.time`` of
+    each other may be grown together, so the room is the largest total width of such words, times
+    the growth.
     """
     if pop.scale <= 1:
         return 0.0
-    words = [(measurer.width(text, size), start) for text, start in _words(phrase)]
+    words = [(runs_width(measurer, runs, size), start) for runs, start in _words(phrase)]
     together = max(
         (
             sum(width for width, begin in words[index:] if begin < start + pop.time)
@@ -75,7 +80,7 @@ def pop_room(phrase: Phrase, measurer: TextMeasurer, size: float, pop: Pop) -> f
 
 def popped_width(phrase: Phrase, measurer: TextMeasurer, size: float, pop: Pop) -> float:
     """Return the width of a line at ``size`` with the room its popping words need."""
-    return measurer.width(phrase.text, size) + pop_room(phrase, measurer, size, pop)
+    return runs_width(measurer, phrase.runs, size) + pop_room(phrase, measurer, size, pop)
 
 
 def _split(phrase: Phrase, index: int) -> tuple[Phrase, Phrase]:
@@ -107,13 +112,13 @@ def _boundaries(pieces: Sequence[Piece], *, words: bool) -> list[int]:
 
 def _middle(phrase: Phrase, indexes: list[int], size: float, measurer: TextMeasurer) -> int:
     """Return the split index whose first part is nearest to half the line's width."""
-    half = measurer.width(phrase.text, size) / 2
-    return min(
-        indexes,
-        key=lambda i: abs(
-            measurer.width("".join(p.text for p in phrase.pieces[:i]).rstrip(), size) - half
-        ),
-    )
+    half = runs_width(measurer, phrase.runs, size) / 2
+
+    def head_width(index: int) -> float:
+        runs = phrase.runs[:index]
+        return runs_width(measurer, (*runs[:-1], runs[-1].rstrip()), size)
+
+    return min(indexes, key=lambda i: abs(head_width(i) - half))
 
 
 def wrap_words(text: str, measurer: TextMeasurer, size: float) -> tuple[str, str] | None:

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.ass.parse import parse_ass
 from vocatron.core.layout.file import LayoutFile
 from vocatron.core.presets import AudioSettings
@@ -196,6 +197,7 @@ def test_the_audio_settings_run_only_the_render(one: FakeWorld) -> None:
     assert one.store.size(OUT / "Artist - Title.flac") is not None
 
 
+@POSIX_PATH_TEXT
 def test_a_profile_that_does_not_load_fails_the_song_with_file_line_and_column(
     one: FakeWorld,
 ) -> None:
@@ -466,6 +468,7 @@ def test_a_file_this_run_made_is_kept_whatever_the_case_of_the_old_name(
     assert world.store.size(OUT / "artist - title.m4a") is not None
 
 
+@POSIX_PATH_TEXT
 def test_an_export_that_cannot_be_deleted_is_logged_and_left(
     world: FakeWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:

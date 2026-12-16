@@ -15,11 +15,11 @@ from vocatron.core.layout.phrases import phrases_from
 from vocatron.core.layout.sample import DUET_TURNS, ENTCHEN, HAENSCHEN, timed_song
 from vocatron.core.presets import PRESETS, Preset
 from vocatron.core.scene import LineElement, Rect, Scene
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.resources import PackageResources
 
 RESOURCES = PackageResources()
-MEASURER = PillowMeasurer(RESOURCES.font_file())
+MEASURER = HarfBuzzMeasurer(RESOURCES.font_file())
 INK = 40  # a pixel with a channel above this is not background
 BOX_TOLERANCE = 3.0  # pixels: libass rounds glyph positions and the outline has a soft edge
 COLOUR_TOLERANCE = 70.0  # distance of a pixel from the colour it should be
@@ -36,6 +36,26 @@ def entchen_scene(preset: Preset | None = None) -> Scene:
         phrases_from(song.words, song.lines, look.font.case),
         SongText("Alle meine Entchen", "Volkslied", 60.0, {}),
         look,
+        (chosen.width, chosen.height),
+        MEASURER,
+    )
+
+
+KERNED = (
+    "AVATAR WAVE TAVA\n"
+    "VATA WAVA TAWA AWAY\n"
+    "TAVAVA WAWA VAVA TAV\n"
+)  # invented lines of kerned capital pairs with small side bearings at both ends (ADR-0063)
+
+
+def kerned_scene() -> Scene:
+    """Lines of kerned pairs, laid out with the real font, every word cut into syllables."""
+    song = timed_song(KERNED, start=9.0)
+    chosen = PRESETS["4x3-720"]
+    return layout(
+        phrases_from(song.words, song.lines, profile().font.case),
+        SongText("Kerning", "Test", 60.0, {}),
+        profile(),
         (chosen.width, chosen.height),
         MEASURER,
     )

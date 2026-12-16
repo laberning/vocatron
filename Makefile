@@ -45,7 +45,7 @@ CDGRAPHICS_VERSION := 7.0.0
 CDGRAPHICS_INTEGRITY := sha512-bjEV5gX496slsgr8a4O3mhxpDOklgzyhharAA5dV6Adw8obkkA0Xg+MofCE55I4AUIbo0ndNMUVTdRikA3vcpA==
 
 .PHONY: help setup install uninstall env check check-all static fast slow slow-cpu bench bench-accept demo-songs demo-accept summary format dup mutation docs schemas schemas-provider profile-pictures picture-song readme-gif logo social-preview word-voice \
-        ty ci-targets diff-cover licenses history-scan tag-check cdg-js clean
+        ty ci-targets diff-cover licenses history-scan tag-check release-files cdg-js clean
 
 help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -153,6 +153,9 @@ history-scan: ## Scan every commit for other projects, vault content, local path
 tag-check: ## Fail if TAG (for example v0.1.0) differs from the version in pyproject.toml or the changelog
 	@test -n "$(TAG)" || { echo "usage: make tag-check TAG=v0.1.0"; exit 2; }
 	$(RUN) python tools/check_version.py "$(TAG)"
+
+release-files: ## Make dist/vocatron-X.Y.Z.tar.gz and dist/install.sh for a GitHub release (REF=v0.1.0; default HEAD)
+	$(RUN) python tools/release_files.py --ref $(or $(REF),HEAD)
 
 ty: ## Advisory type check with ty (allowed to fail while ty is 0.0.x)
 	@mkdir -p reports; $(GATE) ty -- $(RUN) ty check

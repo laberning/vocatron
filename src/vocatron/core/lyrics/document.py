@@ -12,6 +12,7 @@ normalised by the first write; Vocatron never rewrites a user's file.
 import json
 import math
 import re
+import unicodedata
 from collections.abc import Callable, Sequence
 from typing import Literal, NamedTuple
 
@@ -406,8 +407,22 @@ def _parse_lrc(rows: list[str], header: bool) -> Numbered:
 PARSERS: dict[Kind, Callable[[list[str], bool], Numbered]] = {"txt": _parse_txt, "lrc": _parse_lrc}
 
 
+def compose(text: str) -> str:
+    """Return ``text`` in composed Unicode (NFC): a letter and its combining mark become one letter.
+
+    Some tools write an umlaut as two code points (``a`` and U+0308). The rest of Vocatron, the
+    font, the layout and the drawing of CD+G with Pillow's basic engine on Windows, takes one
+    code point for one letter. Applying it twice changes nothing.
+    """
+    return unicodedata.normalize("NFC", text)
+
+
 def parse_numbered(text: str, kind: Kind, *, header: bool = True) -> Numbered:
     """Parse the text of a lyrics file and tell the row of every line.
+
+    This is the one entry of lyrics text (a file next to the song, or a record of the lookup): it
+    is composed here (``compose``), so every line, singer name and tag of the document is NFC.
+    The file of the user is not changed.
 
     Args:
         text: The file content (a leading byte order mark is ignored).
@@ -421,7 +436,7 @@ def parse_numbered(text: str, kind: Kind, *, header: bool = True) -> Numbered:
     Raises:
         FormatError: If the singer header is invalid.
     """
-    return PARSERS[kind](text.removeprefix("\ufeff").splitlines(), header)
+    return PARSERS[kind](compose(text.removeprefix("\ufeff")).splitlines(), header)
 
 
 def parse(text: str, kind: Kind, *, header: bool = True) -> Document:
@@ -496,9 +511,9 @@ def _body(line: Line, offset: float) -> str:
 def write(document: Document) -> str:
     """Write a document in canonical form.
 
-    ``parse(write(d), d.kind) == d`` for every document whose texts are free of line breaks and
-    do not hold a singer mark, a time tag or a header; a line with marks has its words one
-    space apart. An ``[offset:]`` tag stays, and the time
+    ``parse(write(d), d.kind) == d`` for every document whose texts are in NFC (``compose``), free
+    of line breaks and do not hold a singer mark, a time tag or a header; a line with marks has
+    its words one space apart. An ``[offset:]`` tag stays, and the time
     tags are written as the file had them (line time plus offset).
     """
     offset = offset_of(document.tags)

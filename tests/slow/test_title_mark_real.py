@@ -21,7 +21,7 @@ from vocatron.core.presets import PRESETS
 from vocatron.core.profiles.model import parse_profile
 from vocatron.core.scene import CardElement, Scene
 from vocatron.core.wordmark import BAND_COLOURS, EDGE_COLOUR, FIELD_COLOUR, bands, letters
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.resources import PackageResources
 
 RESOURCES = PackageResources()
@@ -45,7 +45,7 @@ def scene() -> Scene:
     look = parse_profile("two-line-turns", RESOURCES.builtin_profile("two-line-turns") or "")
     song = SongText("Lanterns Over Marrow Bay", "The Quiet Tuesdays", SECONDS, {})
     return layout(
-        [], song, look, (PRESET.width, PRESET.height), PillowMeasurer(RESOURCES.font_file())
+        [], song, look, (PRESET.width, PRESET.height), HarfBuzzMeasurer(RESOURCES.font_file())
     )
 
 
@@ -137,7 +137,7 @@ def song_scene() -> Scene:
     look = parse_profile("two-line-turns", RESOURCES.builtin_profile("two-line-turns") or "")
     song = SongText("Lanterns Over Marrow Bay", "The Quiet Tuesdays", 80.0, {})
     lines = [line(8.0, 10.0, "la la"), line(40.0, 42.0, "li li")]
-    measurer = PillowMeasurer(RESOURCES.font_file())
+    measurer = HarfBuzzMeasurer(RESOURCES.font_file())
     return layout(lines, song, look, (PRESET.width, PRESET.height), measurer)
 
 
@@ -186,7 +186,7 @@ def test_in_a_scroll_look_the_break_screen_stands_alone_with_the_v_and_the_notic
     look = parse_profile("lyric-scroll", RESOURCES.builtin_profile("lyric-scroll") or "")
     song = SongText("Lanterns Over Marrow Bay", "The Quiet Tuesdays", 80.0, {})
     lines = [line(8.0, 10.0, "la la"), line(40.0, 42.0, "li li")]
-    measurer = PillowMeasurer(RESOURCES.font_file())
+    measurer = HarfBuzzMeasurer(RESOURCES.font_file())
     scene = layout(lines, song, look, (PRESET.width, PRESET.height), measurer)
     card = card_of(scene, "break")
     assert card.symbol is not None

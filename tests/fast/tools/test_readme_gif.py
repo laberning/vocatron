@@ -12,11 +12,11 @@ from picture_song import committed_song
 from vocatron.core.font_check import BUNDLED_FACE
 from vocatron.core.schemas import render_manifest
 from vocatron.core.syllables import SyllableWord
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.resources import PackageResources
 
 RESOURCES = PackageResources()
-MEASURER = PillowMeasurer(RESOURCES.font_file())
+MEASURER = HarfBuzzMeasurer(RESOURCES.font_file())
 
 
 def test_the_committed_gif_is_current() -> None:

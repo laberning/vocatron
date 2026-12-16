@@ -7,18 +7,23 @@ import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from fakes.system import GOOD_ENCODERS, GOOD_FFMPEG, GOOD_TORCH
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.system import (
     GIB,
+    INSTALL_COMMAND,
+    INSTALL_COMMAND_CUDA,
     Check,
     TorchInfo,
     encoder_names,
     encoder_problems,
     fdkaac_check,
     ffmpeg_checks,
+    ffmpeg_missing_problem,
     ffmpeg_problems,
     ffmpeg_version_text,
     models_check,
     output_check,
+    provider_missing_problem,
     torch_checks,
     torch_problems,
 )
@@ -190,6 +195,7 @@ def test_models_check_passes_when_all_are_present() -> None:
     assert models_check({"a": "present"}).ok
 
 
+@POSIX_PATH_TEXT
 def test_output_check_reports_an_unwritable_folder() -> None:
     assert output_check(Path("/x"), writable=True).ok
     bad = output_check(Path("/x"), writable=False)
@@ -223,6 +229,7 @@ SCENARIOS: dict[str, Callable[[], list[Check]]] = {
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
+@POSIX_PATH_TEXT
 def test_the_texts_of_the_checks_are_golden(scenario: str, snapshot: SnapshotAssertion) -> None:
     assert texts(SCENARIOS[scenario]()) == snapshot
 
@@ -276,3 +283,73 @@ def test_the_encoder_check_names_the_preset_s_video_encoder_when_it_is_there() -
     listing = GOOD_ENCODERS.replace("libx264", "h264_nvenc")
     check = ffmpeg_checks(GOOD_FFMPEG, listing, "h264_nvenc", needs_mp3=True)[2]
     assert check.ok and check.detail == "h264_nvenc and libmp3lame"
+
+
+def test_on_windows_the_fixes_name_commands_that_exist_there() -> None:
+    fixes = " ".join(
+        str(check.fix)
+        for check in [
+            *ffmpeg_checks(None, None, kind="windows"),
+            fdkaac_check(None, "fdkaac", kind="windows"),
+            *torch_checks(None, kind="windows"),
+        ]
+    )
+    assert "make" not in fixes
+    assert "apt" not in fixes
+    assert "brew" not in fixes
+    assert "PATH" in fixes
+    assert "ffmpeg-aac" in fixes
+    assert "uv sync --locked --extra cpu" in fixes
+    cpu = torch_problems(TorchInfo("2.14.1+cpu", None, None, None), kind="windows")
+    assert "uv sync --locked --extra cuda" in " ".join(cpu)
+
+
+def test_the_windows_fixes_are_these_texts_and_only_on_windows() -> None:
+    assert ffmpeg_missing_problem(kind="windows") == (
+        "ffmpeg 8 or newer with libass is not installed (or not on PATH). Download a full build, "
+        "unpack it and add its 'bin' folder to PATH (see the setup on Windows in the installation "
+        "guide)."
+    )
+    assert ffmpeg_missing_problem() == ffmpeg_missing_problem("clone")
+    assert "Windows" not in ffmpeg_missing_problem()
+    assert fdkaac_check(None, "fdkaac", kind="windows") == Check(
+        "fdkaac",
+        "not found",
+        "There is no fdkaac package for Windows: set audio.encoder to ffmpeg-aac to use ffmpeg's "
+        "own AAC encoder, or put your own fdkaac.exe on PATH.",
+    )
+    assert "Windows" not in str(fdkaac_check(None, "fdkaac").fix)
+    assert torch_problems(None, kind="windows") == [
+        "PyTorch is not installed. Run 'uv sync --locked --extra cpu' (or 'cuda')."
+    ]
+    assert torch_problems(TorchInfo("2.14.1+cpu", None, None, None), kind="windows")[1] == (
+        "On a machine with an NVIDIA GPU and its driver, run 'uv sync --locked --extra cuda'."
+    )
+
+
+def test_in_an_installed_copy_every_fix_names_the_install_command_and_never_make() -> None:
+    cpu = torch_problems(TorchInfo("2.14.1+cpu", None, None, None), kind="installed")
+    fixes = [
+        *(str(check.fix) for check in ffmpeg_checks(None, None, kind="installed")),
+        str(fdkaac_check(None, "fdkaac", "installed").fix),
+        *(str(check.fix) for check in torch_checks(None, "installed")),
+        *cpu,
+        provider_missing_problem("installed"),
+    ]
+    text = " ".join(fixes)
+    assert "make" not in text
+    assert "apt" not in text
+    assert "uv sync" not in text
+    assert text.count(INSTALL_COMMAND) >= 5
+    assert INSTALL_COMMAND_CUDA in " ".join(cpu)
+    assert "VOCATRON_TORCH=cuda" in INSTALL_COMMAND_CUDA
+    assert "ffmpeg-aac" in fixes[3]
+
+
+def test_the_fixes_of_a_clone_stay_as_they_were() -> None:
+    assert "make setup" in torch_problems(None)[0]
+    assert (
+        "make env TORCH_EXTRA=cuda" in torch_problems(TorchInfo("2.14.1+cpu", None, None, None))[1]
+    )
+    assert "sudo apt install fdkaac" in str(fdkaac_check(None, "fdkaac").fix)
+    assert "make setup" in provider_missing_problem()

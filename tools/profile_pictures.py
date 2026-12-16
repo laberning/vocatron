@@ -47,8 +47,8 @@ from vocatron.core.profiles.picture import (
 )
 from vocatron.core.scene import Scene
 from vocatron.core.schemas import parse_manifest, render_manifest
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.resources import PackageResources
 
 TOOL_VERSION = 4
@@ -97,7 +97,7 @@ class PictureInputs:
 
 
 def picture_inputs(
-    name: str, resources: PackageResources, measurer: PillowMeasurer
+    name: str, resources: PackageResources, measurer: HarfBuzzMeasurer
 ) -> PictureInputs:
     """Lay out the picture song in the built-in look ``name`` and digest its inputs."""
     profile = parse_profile(name, resources.builtin_profile(name) or "")
@@ -174,7 +174,7 @@ def draw_frames(
 
 
 def make_picture(
-    name: str, resources: PackageResources, measurer: PillowMeasurer, target: Path
+    name: str, resources: PackageResources, measurer: HarfBuzzMeasurer, target: Path
 ) -> tuple[PictureInputs, list[Image.Image]]:
     """Draw the picture of the look ``name`` into ``target`` (PNG); return its inputs and frames."""
     inputs = picture_inputs(name, resources, measurer)
@@ -213,7 +213,7 @@ def overview(tiles: Sequence[tuple[str, Image.Image]], resources: PackageResourc
 
 
 def overview_digest(
-    names: Sequence[str], resources: PackageResources, measurer: PillowMeasurer
+    names: Sequence[str], resources: PackageResources, measurer: HarfBuzzMeasurer
 ) -> str:
     """Return the digest of everything the overview is drawn from: the inputs of every look."""
     return digest_of(
@@ -227,7 +227,10 @@ def overview_digest(
 
 
 def cdg_inputs(
-    name: str, resources: PackageResources, measurer: PillowMeasurer, rasteriser: PillowRasteriser
+    name: str,
+    resources: PackageResources,
+    measurer: HarfBuzzMeasurer,
+    rasteriser: HarfBuzzRasteriser,
 ) -> tuple[CdgPicture, str]:
     """Write the picture song in the CD+G look ``name``; return it and the digest of its inputs."""
     profile = parse_profile(name, resources.builtin_profile(name) or "")
@@ -240,8 +243,8 @@ def cdg_inputs(
 def make_cdg_picture(
     name: str,
     resources: PackageResources,
-    measurer: PillowMeasurer,
-    rasteriser: PillowRasteriser,
+    measurer: HarfBuzzMeasurer,
+    rasteriser: HarfBuzzRasteriser,
     target: Path,
 ) -> str:
     """Draw the CD+G picture of the look ``name`` into ``target`` (a PNG); return its digest."""
@@ -259,8 +262,8 @@ def make_cdg_picture(
 def current_digest(
     picture: str,
     resources: PackageResources,
-    measurer: PillowMeasurer,
-    rasteriser: PillowRasteriser,
+    measurer: HarfBuzzMeasurer,
+    rasteriser: HarfBuzzRasteriser,
 ) -> str:
     """Return the digest of the inputs of the sheet ``picture`` (``<name>.png`` or its CD+G one)."""
     name = picture.removesuffix(".png")
@@ -299,14 +302,14 @@ def pinned_problem(
 
 
 def stale(
-    names: Sequence[str], folder: Path, resources: PackageResources, measurer: PillowMeasurer
+    names: Sequence[str], folder: Path, resources: PackageResources, measurer: HarfBuzzMeasurer
 ) -> list[str]:
     """Return what is wrong with the pictures in ``folder``: missing, not listed or out of date.
 
     Every look has a video sheet, and a look made for CD+G a CD+G sheet too.
     """
     pinned = read_pinned(folder)
-    rasteriser = PillowRasteriser(resources.font_file())
+    rasteriser = HarfBuzzRasteriser(resources.font_file())
     problems: list[str] = []
     for name in names:
         wanted = [f"{name}.png", *([f"{name}{CDG_SUFFIX}.png"] * has_cdg_picture(name, resources))]
@@ -323,7 +326,7 @@ def stale(
 
 
 def overview_stale(
-    folder: Path, resources: PackageResources, measurer: PillowMeasurer
+    folder: Path, resources: PackageResources, measurer: HarfBuzzMeasurer
 ) -> list[str]:
     """Return what is wrong with the overview in ``folder``: missing, not listed or out of date."""
     names = list(BUILTIN_PROFILES)
@@ -345,8 +348,8 @@ def main(argv: Sequence[str]) -> int:
         print(f"error: not a built-in profile: {', '.join(unknown)}", file=sys.stderr)
         return 2
     resources = PackageResources()
-    measurer = PillowMeasurer(resources.font_file())
-    rasteriser = PillowRasteriser(resources.font_file())
+    measurer = HarfBuzzMeasurer(resources.font_file())
+    rasteriser = HarfBuzzRasteriser(resources.font_file())
     PICTURE_DIR.mkdir(parents=True, exist_ok=True)
     pinned = read_pinned(PICTURE_DIR)
     tiles: list[tuple[str, Image.Image]] = []

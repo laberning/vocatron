@@ -256,8 +256,8 @@ vocatron serve ~/Music/party
 - It needs `provider.handover`, the folder the finished tracks are moved into (see
   [The song provider](provider.md#the-hand-over-folder)), and refuses to start without it or with a
   folder that is not allowed: exit code 2.
-- It listens on `provider.host` and `provider.port` and runs until Ctrl-C (or `SIGTERM`), which
-  stops it cleanly with exit code 0: the song that is being made stops after its stage, and the
+- It listens on `provider.host` and `provider.port` and runs until Ctrl-C (or `SIGTERM`, which
+  Windows does not have), which stops it cleanly with exit code 0: the song that is being made stops after its stage, and the
   next start goes on from there.
 - API keys come from `provider.keys` and the environment variable `VOCATRON_PROVIDER_KEYS`
   (separated by commas). A key with a character outside printable ASCII (white space included)
@@ -317,6 +317,11 @@ Checks that this machine is ready and prints one line per check, with what to fi
 | PyTorch | With the GPU name and its total memory. A GPU of at least 6 GiB is recommended; without a usable one `doctor` prints a note, not a failure, because the separation falls back to the CPU. |
 | Models | The models for a song in the configured `lyrics.language` (when none is set, those of an English song, which `models download` fetches without names or `--language`), with their checksums. |
 | Output folder | Whether it can be written (`--output` or `output.folder`; the default `karaoke` is checked in the current folder). |
+
+What a fix tells you to run depends on how Vocatron was set up: `make` targets in a clone, `uv`
+commands on Windows, and in a release installed by the install script, that script's command (see
+[Install a release](install.md#install-a-release-linux-and-wsl2)); an installed copy never names
+`make`.
 
 It takes `--output` and `--config` like `make`. Exit code 0 when everything is ready, 1 when
 something needs fixing, 2 on a configuration error.

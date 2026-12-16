@@ -6,6 +6,7 @@ import pytest
 
 from fakes.songs import FakeWorld
 from fakes.streams import Streams
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli import app as app_module
 from vocatron.cli.app import app
 from vocatron.cli.commands import run_make, run_render
@@ -157,6 +158,7 @@ def test_a_wrong_preset_in_the_file_is_an_error_at_that_key(world: FakeWorld) ->
     assert "vocatron.yaml:1:1: preset" in error.value.messages[0]
 
 
+@POSIX_PATH_TEXT
 def test_a_profile_file_is_relative_to_the_file_that_names_it_and_a_built_in_name_stays(
     world: FakeWorld,
 ) -> None:
@@ -169,6 +171,7 @@ def test_a_profile_file_is_relative_to_the_file_that_names_it_and_a_built_in_nam
     )
 
 
+@POSIX_PATH_TEXT
 def test_a_profile_option_is_relative_to_the_current_folder(world: FakeWorld) -> None:
     config = load_config(world.store, None, Path("/work"), overrides=Overrides(profile="mine.yaml"))
     assert config.profile == "/work/mine.yaml"

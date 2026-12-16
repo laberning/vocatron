@@ -179,6 +179,17 @@ Every job runs on `ubuntu-26.04` (its apt ffmpeg is version 8); `astral-sh/setup
 full version (it publishes no major tags) and reads the uv version from `pyproject.toml`, so the
 workflows name none (a fast test checks both).
 
+One more job, `fast-windows`, runs `tests/fast` with `pytest` on `windows-2025` with the CPU build
+of PyTorch and ffmpeg from Chocolatey (ADR-0062). It is not a make target, as `make` is not ported;
+the other checks do not depend on the system and run on Linux only. A test that cannot run on
+Windows is skipped there with its reason: the markers in `tests/fakes/windows.py` name the common
+reasons (a POSIX path in the text, pixels of the Linux build of Pillow, `make`, bytes in a file
+name), the `symlinks` marker skips a test where the account may not make symbolic links, and the
+rest carry their own `skipif` with a reason. `engines/child.py` is the one module that starts and
+stops the watched child processes, with the differences of the systems; `.gitattributes` checks
+text out with LF on every system, so goldens and schemas match. Stages 2 and 3 are tried by hand
+on Windows (a demo song on the CPU and on the GPU).
+
 `.github/workflows/docs.yml` builds the site with `make docs` and publishes it to GitHub Pages
 from `main`. Both of its jobs are skipped while the repository is private
 (`github.event.repository.private == false`); once it is public, enable Pages with the source

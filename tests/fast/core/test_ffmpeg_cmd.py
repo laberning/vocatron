@@ -7,6 +7,7 @@ from syrupy.assertion import SnapshotAssertion
 
 from vocatron.core.ffmpeg_cmd import (
     GRADIENT_RATE,
+    ass_filter,
     audio_job,
     delay_args,
     filter_value,
@@ -14,7 +15,6 @@ from vocatron.core.ffmpeg_cmd import (
     frame_command,
     gif_command,
     mp3_command,
-    subtitles_filter,
     video_command,
 )
 from vocatron.core.presets import PRESETS, AudioEncoder, AudioSettings
@@ -81,8 +81,8 @@ def test_the_filter_value_survives_both_levels_of_escaping() -> None:
 
 
 def test_libass_is_pointed_at_the_font_folder() -> None:
-    assert subtitles_filter(ASS, FONTS) == (
-        "subtitles=filename=/work/Artist - Title/lyrics.ass:fontsdir=/pkg/vocatron/fonts"
+    assert ass_filter(ASS, FONTS) == (
+        "ass=filename=/work/Artist - Title/lyrics.ass:fontsdir=/pkg/vocatron/fonts:shaping=complex"
     )
 
 
@@ -109,10 +109,10 @@ def test_a_gif_is_a_thinned_cut_of_the_video_scaled_with_a_palette_of_its_own(
     assert shown(command) == snapshot
     graph = command[command.index("-filter_complex") + 1]
     assert graph.startswith("fps=12,split=3[s0][s1][s2];[s0]trim=start=0.000:duration=2.000,")
-    assert "[s1]trim=start=91.000:duration=4.000,subtitles=" in graph  # cut first, cheap
+    assert "[s1]trim=start=91.000:duration=4.000,ass=" in graph  # cut first, cheap
     assert "[c0][c1][c2]concat=n=3:v=1:a=0," in graph
     assert (
-        graph.index("subtitles=")
+        graph.index("ass=")
         < graph.index("setpts=PTS-STARTPTS")
         < graph.index("concat=")
         < graph.index("scale=640:480")
@@ -133,7 +133,7 @@ def test_a_gif_needs_a_window() -> None:
 def test_every_video_is_converted_to_bt709_and_tagged_limited_range(preset: str) -> None:
     command = video_command(PRESETS[preset], "#000000", ASS, FONTS, M4A, MP4)
     graph = command[command.index("-vf") + 1]
-    assert graph.startswith(subtitles_filter(ASS, FONTS) + ",")  # libass draws first
+    assert graph.startswith(ass_filter(ASS, FONTS) + ",")  # libass draws first
     assert graph.endswith(
         "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
     )
@@ -150,7 +150,7 @@ def test_every_video_is_converted_to_bt709_and_tagged_limited_range(preset: str)
 
 def test_a_frame_image_is_not_converted() -> None:
     command = frame_command(PRESETS["4x3-720"], "#000000", ASS, FONTS, 12.0, MP4)
-    assert command[command.index("-vf") + 1] == subtitles_filter(ASS, FONTS)
+    assert command[command.index("-vf") + 1] == ass_filter(ASS, FONTS)
     assert "-colorspace" not in command
 
 

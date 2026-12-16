@@ -51,7 +51,7 @@ def run(job: AcousticJob, tmp_path: Path) -> int:
 def test_the_worker_writes_one_row_of_log_probabilities_per_frame(tmp_path: Path) -> None:
     job = make_job(tmp_path, noise(tmp_path, 3.0))
     assert run(job, tmp_path) == 0
-    result = AcousticResult.model_validate_json(Path(job.result_path).read_text())
+    result = AcousticResult.model_validate_json(Path(job.result_path).read_text(encoding="utf-8"))
     frames = np.load(job.emissions_path)
     samples = round(3.0 * SAMPLE_RATE)
     assert frames.shape == (frame_count(samples), len(VOCABULARY)) == (result.frames, 38)
@@ -131,7 +131,7 @@ def test_hearing_the_backing_runs_the_model_again_on_the_backing_fitted_to_the_l
     assert backing_loudness[: frame_count(SAMPLE_RATE)].mean() > -30.0
     assert backing_loudness[-20:].max() < -90.0  # padded with zeros to the lead's length
     assert np.array_equal(np.load(job.loudness_path), lead_loudness)  # not summed
-    log = Path(job.log_path).read_text()
+    log = Path(job.log_path).read_text(encoding="utf-8")
     assert "hearing the backing vocals" in log
 
 
@@ -168,7 +168,7 @@ def test_a_job_that_hears_the_backing_needs_the_backing_and_its_paths(tmp_path: 
 def test_the_log_names_each_step_and_each_piece(tmp_path: Path) -> None:
     job = make_job(tmp_path, noise(tmp_path, 3.0))
     run(job, tmp_path)
-    log = Path(job.log_path).read_text()
+    log = Path(job.log_path).read_text(encoding="utf-8")
     for step in (
         "decoding",
         "loading tiny on cpu",
@@ -233,7 +233,7 @@ def test_an_out_of_memory_error_exits_with_its_own_code(
     monkeypatch.setattr(worker, "align", full)
     job = make_job(tmp_path, noise(tmp_path, 0.5))
     assert run(job, tmp_path) == EXIT_OUT_OF_MEMORY
-    assert "out of memory" in Path(job.log_path).read_text()
+    assert "out of memory" in Path(job.log_path).read_text(encoding="utf-8")
 
 
 def test_the_probe_prints_the_free_gpu_memory_as_json(

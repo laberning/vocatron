@@ -17,13 +17,13 @@ from vocatron.core.profiles.model import (
     parse_profile,
 )
 from vocatron.core.schemas import parse_manifest, render_manifest
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.resources import PackageResources
 
 RESOURCES = PackageResources()
-MEASURER = PillowMeasurer(RESOURCES.font_file())
-RASTERISER = PillowRasteriser(RESOURCES.font_file())
+MEASURER = HarfBuzzMeasurer(RESOURCES.font_file())
+RASTERISER = HarfBuzzRasteriser(RESOURCES.font_file())
 FOLDER = profile_pictures.PICTURE_DIR
 CDG_INPUTS = profile_pictures.cdg_inputs
 
@@ -38,7 +38,10 @@ _WRITTEN: dict[tuple[str, str, str, str], tuple[CdgPicture, str]] = {}
 
 
 def written_once(
-    name: str, resources: PackageResources, measurer: PillowMeasurer, rasteriser: PillowRasteriser
+    name: str,
+    resources: PackageResources,
+    measurer: HarfBuzzMeasurer,
+    rasteriser: HarfBuzzRasteriser,
 ) -> tuple[CdgPicture, str]:
     """Write the picture song of a look once per process; the tests only read the result.
 

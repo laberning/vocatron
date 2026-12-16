@@ -7,6 +7,7 @@ from syrupy.assertion import SnapshotAssertion
 
 from fakes.songs import FakeWorld
 from fakes.streams import Streams
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli.commands import run_make, run_status
 from vocatron.core.song import Tags
 from vocatron.core.status import SongStatus
@@ -70,6 +71,7 @@ def test_usage_errors_exit_with_two_and_go_to_the_error_console(world: FakeWorld
     assert streams.out.getvalue() == ""
 
 
+@POSIX_PATH_TEXT
 def test_config_errors_exit_with_two_and_name_the_position(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
     world.store.add(Path("/work/vocatron.yaml"), b"probe:\n  min_duration: soon\n")
@@ -93,6 +95,7 @@ def test_status_reports_an_interrupted_song_and_exits_with_one(world: FakeWorld)
     ]
 
 
+@POSIX_PATH_TEXT
 def test_an_output_folder_that_cannot_be_created_is_a_usage_error(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
     world.store.unwritable.add(Path("/locked"))

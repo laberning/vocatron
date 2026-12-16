@@ -135,6 +135,7 @@ WORDS = frozenset(
         "sample",
         "scan",
         "scene",
+        "shaping",
         "schedule",
         "schemas",
         "screen",

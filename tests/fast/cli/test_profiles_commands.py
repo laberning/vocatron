@@ -7,6 +7,7 @@ import pytest
 
 from fakes.songs import FakeWorld
 from fakes.streams import Streams
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli import app
 from vocatron.cli.commands import run_profiles, run_profiles_check, run_profiles_copy
 from vocatron.core.profiles.model import BUILTIN_PROFILES
@@ -108,6 +109,7 @@ def test_a_profiles_folder_that_is_missing_is_a_warning(world: FakeWorld) -> Non
     assert f"warning: profiles_folder {FOLDER} is not a folder" in out
 
 
+@POSIX_PATH_TEXT
 def test_a_broken_configuration_is_exit_2(world: FakeWorld) -> None:
     configure(world, "profiles_folder: 3\n")
     code, _, err = listing(world)
@@ -120,6 +122,7 @@ def test_check_says_ok_for_a_built_in_profile(world: FakeWorld) -> None:
     assert (code, out, err) == (0, "profiles/blue-page.yaml: ok\n", "")
 
 
+@POSIX_PATH_TEXT
 def test_check_names_file_line_and_column_of_a_problem_and_exits_1(world: FakeWorld) -> None:
     configure(world)
     text = (world.resources.builtin_profile("blue-page") or "").replace("slots: 4", "slots: 9")
@@ -131,6 +134,7 @@ def test_check_names_file_line_and_column_of_a_problem_and_exits_1(world: FakeWo
     assert ": ok" not in out
 
 
+@POSIX_PATH_TEXT
 def test_check_finds_a_colour_problem_at_its_line(world: FakeWorld) -> None:
     configure(world)
     text = (world.resources.builtin_profile("blue-page") or "").replace('"#000055"', '"#ffffff"')
@@ -141,6 +145,7 @@ def test_check_finds_a_colour_problem_at_its_line(world: FakeWorld) -> None:
     assert f"{FOLDER}/pale.yaml:{row}:13: colours.singer1.unsung: has contrast" in out
 
 
+@POSIX_PATH_TEXT
 def test_check_takes_a_file_relative_to_the_current_folder(world: FakeWorld) -> None:
     world.store.add(
         Path("/work/x/mine.yaml"),
@@ -201,6 +206,7 @@ def test_check_with_a_broken_configuration_is_exit_2(world: FakeWorld) -> None:
     assert check(world, "blue-page")[0] == 2
 
 
+@POSIX_PATH_TEXT
 def test_a_copy_with_a_broken_configuration_is_exit_2_and_writes_nothing(world: FakeWorld) -> None:
     configure(world, "profiles_folder: 3\n")
     code, out, err = copy(world, "blue-page", "mine")
@@ -229,6 +235,7 @@ def test_a_copy_without_a_name_is_called_my_and_the_source(world: FakeWorld) -> 
     assert (FOLDER / "my-full-page.yaml") in world.store.files
 
 
+@POSIX_PATH_TEXT
 def test_a_copy_to_a_path_needs_no_folder(world: FakeWorld) -> None:
     code, out, _ = copy(world, "one-line-preview", "x/fancy.yaml")
     assert code == 0
@@ -266,6 +273,7 @@ def test_a_copy_needs_a_built_in_source_and_a_usable_name(world: FakeWorld) -> N
     assert world.store.writes == []
 
 
+@POSIX_PATH_TEXT
 def test_the_app_commands_run_the_functions_with_the_real_edges(
     world: FakeWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:

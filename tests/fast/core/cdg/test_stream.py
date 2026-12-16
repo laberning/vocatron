@@ -22,8 +22,8 @@ from vocatron.core.layout import sample
 from vocatron.core.layout.phrases import phrases_from
 from vocatron.core.profiles.model import CLASSIC_PROFILES, parse_profile
 from vocatron.core.scene import LineElement, Scene
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 
 TILE = (CdgOp.TILE, CdgOp.TILE_XOR)
 MAX_LAG_PIXELS = 6
@@ -48,7 +48,7 @@ def written(request: pytest.FixtureRequest) -> tuple[Scene, CdgStream]:
     timed, text = SONGS[song]()
     profile = parse_profile(look, RESOURCES.builtin_profile(look) or "")
     phrases = phrases_from(timed.words, timed.lines, profile.font.case)
-    fit = fit_stream(phrases, text, profile, PillowMeasurer(FONT), PillowRasteriser(FONT))
+    fit = fit_stream(phrases, text, profile, HarfBuzzMeasurer(FONT), HarfBuzzRasteriser(FONT))
     assert fit.step.number == 0, "the folk songs need no fallback step"
     return fit.scene, fit.written
 

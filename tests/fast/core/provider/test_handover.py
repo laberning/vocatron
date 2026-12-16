@@ -6,6 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.library.track import Track, item_id
 from vocatron.core.names import safe_name
 from vocatron.core.provider.handover import (
@@ -44,6 +45,7 @@ def test_the_temporary_name_is_hidden_and_has_no_media_suffix() -> None:
     assert len(temporary_name(handover_name(safe_name("x" * 500))).encode()) <= 255
 
 
+@POSIX_PATH_TEXT
 def test_the_path_is_the_file_in_the_hand_over_folder_unless_a_consumer_path_is_set() -> None:
     handover = Path("/media/karaoke")
     file = handover / "Artist - Title.mp4"
@@ -126,6 +128,7 @@ def test_a_hand_over_folder_inside_the_music_or_output_folder_is_refused(
         ("/data", "/music", "/data/a/b/out", "output"),
     ],
 )
+@POSIX_PATH_TEXT
 def test_a_hand_over_folder_that_contains_the_music_or_output_folder_is_refused(
     handover: str, music: str, output: str, named: str
 ) -> None:
@@ -135,6 +138,7 @@ def test_a_hand_over_folder_that_contains_the_music_or_output_folder_is_refused(
     )
 
 
+@POSIX_PATH_TEXT
 def test_the_messages_name_both_folders() -> None:
     assert handover_problem(Path("/music/x"), Path("/music"), Path("/out")) == (
         "the hand-over folder /music/x must not be inside the music folder /music"

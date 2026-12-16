@@ -22,6 +22,7 @@ dependencies = [
     "tinytag>=2.3,<3",
     "transformers>=5.21,<6",
     "urllib3>=2.8,<3",
+    "uharfbuzz>=0.57,<0.58",
 ]
 
 # PyTorch comes with exactly one of two extras (ADR-0002): "cuda" for Linux with an NVIDIA GPU,
@@ -108,7 +109,10 @@ select = [
     "D",                         # pydocstyle, Google convention below
     "PGH003", "PGH004",          # no blanket type: ignore / noqa
     "RUF100",                    # no unused noqa
+    "PLW1514",                   # text is read and written in an explicit encoding (ADR-0062)
 ]
+preview = true
+explicit-preview-rules = true    # no preview rule but the one named above (stable rules may check more)
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -258,7 +262,7 @@ forbidden_modules = [
 
 # ---------------------------------------------------------------- deptry, vulture
 [tool.deptry]
-known_first_party = ["vocatron", "picture_song", "profile_pictures"]  # tools/picture_song.py and tools/profile_pictures.py, imported by other tools and the vulture whitelist
+known_first_party = ["vocatron", "picture_song", "profile_pictures", "check_version"]  # tools/picture_song.py, tools/profile_pictures.py and tools/check_version.py, imported by other tools and the vulture whitelist
 extend_exclude = ["\\.cache", "\\.tools", "mutants", "site"]
 # torchaudio sits in the torch extras only to get the matching build; the stage 2 oracles use it.
 # tools/mutate.py (make mutation) imports mutmut, a dev dependency, to write the mutants; it is a
@@ -303,6 +307,7 @@ markers = [
     "slow: stage 2, real engines and the local corpus",
     "gpu: a stage 2 test that needs an NVIDIA GPU (make slow-cpu leaves it out)",
     "bench: stage 3, benchmark against the local corpus",
+    "symlinks: needs symbolic links (skipped where the account may not make them, as on Windows)",
 ]
 
 [tool.coverage.run]
@@ -317,5 +322,5 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 [tool.mutmut]
 source_paths = ["src/vocatron/core/", "src/vocatron/lab/"]
 pytest_add_cli_args_test_selection = ["tests/fast/"]
-also_copy = ["THIRD_PARTY.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "CHANGELOG.md", "src/vocatron/__init__.py", "src/vocatron/__main__.py", "src/vocatron/cli/", "src/vocatron/engines/", "src/vocatron/profiles/", "src/vocatron/fonts/", "src/vocatron/stages/", "src/vocatron/provider/", "tools/", "schemas/", "docs/", "mkdocs.yml", "Makefile", ".github/"]  # tests/ is copied by mutmut itself; mutmut copies only the .py files of source_paths, so the package data (profiles, font) is listed
+also_copy = ["THIRD_PARTY.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "CHANGELOG.md", "src/vocatron/__init__.py", "src/vocatron/__main__.py", "src/vocatron/cli/", "src/vocatron/engines/", "src/vocatron/profiles/", "src/vocatron/fonts/", "src/vocatron/stages/", "src/vocatron/provider/", "tools/", "schemas/", "docs/", "mkdocs.yml", "Makefile", ".github/", "install/"]  # tests/ is copied by mutmut itself; mutmut copies only the .py files of source_paths, so the package data (profiles, font) is listed
 

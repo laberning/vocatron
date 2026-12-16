@@ -14,7 +14,7 @@ from PIL import Image
 import profile_pictures
 from vocatron.core.profiles.picture import MOMENT_NAMES
 from vocatron.core.schemas import parse_manifest
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.resources import PackageResources
 
 RESOURCES = PackageResources()
@@ -27,7 +27,7 @@ pytestmark = [
 
 
 def test_a_look_is_drawn_as_a_sheet_with_ink_in_every_quarter(tmp_path: Path) -> None:
-    measurer = PillowMeasurer(RESOURCES.font_file())
+    measurer = HarfBuzzMeasurer(RESOURCES.font_file())
     target = tmp_path / "blue-page.png"
     inputs, _ = profile_pictures.make_picture("blue-page", RESOURCES, measurer, target)
     with Image.open(target) as picture:

@@ -30,7 +30,7 @@ from vocatron.core.profiles.picture import PICTURE_PRESET, PictureSong, digest_o
 from vocatron.core.scene import BackgroundMotion
 from vocatron.core.schemas import render_manifest
 from vocatron.core.syllables import SyllableWord
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.resources import PackageResources
 
 TOOL_VERSION = 3
@@ -98,7 +98,7 @@ class GifInputs:
 
 
 def gif_inputs(
-    resources: PackageResources, measurer: PillowMeasurer, song: PictureSong | None = None
+    resources: PackageResources, measurer: HarfBuzzMeasurer, song: PictureSong | None = None
 ) -> GifInputs:
     """Lay out the picture song (the committed one by default) in the default look; digest it."""
     song = song or committed_song()
@@ -121,7 +121,7 @@ def gif_inputs(
     return GifInputs(profile.background, scene.background_motion, ass, windows, digest)
 
 
-def make_gif(resources: PackageResources, measurer: PillowMeasurer, target: Path) -> GifInputs:
+def make_gif(resources: PackageResources, measurer: HarfBuzzMeasurer, target: Path) -> GifInputs:
     """Draw the GIF into ``target`` with ffmpeg and libass; fail if libass lacks the font."""
     inputs = gif_inputs(resources, measurer)
     with tempfile.TemporaryDirectory() as work:
@@ -138,7 +138,7 @@ def make_gif(resources: PackageResources, measurer: PillowMeasurer, target: Path
     return inputs
 
 
-def stale(folder: Path, resources: PackageResources, measurer: PillowMeasurer) -> list[str]:
+def stale(folder: Path, resources: PackageResources, measurer: HarfBuzzMeasurer) -> list[str]:
     """Return what is wrong with the GIF in ``folder``: missing, not listed or out of date."""
     problem = pinned_problem(
         folder,
@@ -156,7 +156,7 @@ def main(argv: Sequence[str]) -> int:
         print("error: readme_gif takes no arguments", file=sys.stderr)
         return 2
     resources = PackageResources()
-    measurer = PillowMeasurer(resources.font_file())
+    measurer = HarfBuzzMeasurer(resources.font_file())
     ASSETS.mkdir(parents=True, exist_ok=True)
     inputs = make_gif(resources, measurer, ASSETS / TARGET)
     pinned = read_pinned(ASSETS)

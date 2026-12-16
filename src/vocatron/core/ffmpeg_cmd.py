@@ -58,9 +58,14 @@ def filter_value(path: PurePath | str) -> str:
     return _escape_graph(_escape_option(str(path)))
 
 
-def subtitles_filter(ass: PurePath, fonts: PurePath) -> str:
-    """Return the ``subtitles`` filter that draws ``ass`` with the fonts of ``fonts`` only."""
-    return f"subtitles=filename={filter_value(ass)}:fontsdir={filter_value(fonts)}"
+def ass_filter(ass: PurePath, fonts: PurePath) -> str:
+    """Return the ``ass`` filter that draws ``ass`` with the fonts of ``fonts`` only.
+
+    ``shaping=complex`` makes libass shape with HarfBuzz, so the font's kerning applies (with the
+    ``Kerning`` line of the script header); the ``subtitles`` filter has no such option and its
+    default differs between ffmpeg builds (ADR-0063).
+    """
+    return f"ass=filename={filter_value(ass)}:fontsdir={filter_value(fonts)}:shaping=complex"
 
 
 GRADIENT_SEED = 1
@@ -249,7 +254,7 @@ def video_command(  # noqa: PLR0913  # every part of the command is a different 
         "ffmpeg", "-nostdin", "-y", "-v", "info",
         *background_source(preset, background, motion),
         "-i", str(audio),
-        "-vf", f"{subtitles_filter(ass, fonts)},{COLOUR_FILTER}",
+        "-vf", f"{ass_filter(ass, fonts)},{COLOUR_FILTER}",
         "-map", "0:v", "-map", "1:a",
         *video_encoder_args(preset),
         "-c:a", "copy", "-shortest", "-movflags", "+faststart", "-map_metadata", "-1", str(target),
@@ -274,7 +279,7 @@ def frame_command(  # noqa: PLR0913  # every part of the command is a different 
     return (
         "ffmpeg", "-nostdin", "-y", "-v", "info",
         *background_source(preset, background, motion),
-        "-vf", subtitles_filter(ass, fonts),
+        "-vf", ass_filter(ass, fonts),
         "-ss", f"{seconds:.3f}", "-frames:v", "1", str(target),
     )  # fmt: skip
 
@@ -307,7 +312,7 @@ def gif_command(  # noqa: PLR0913  # every part of the command is a different in
     count = len(windows)
     split = f"fps={fps},split={count}" + "".join(f"[s{i}]" for i in range(count))
     parts = [
-        f"[s{i}]trim=start={start:.3f}:duration={length:.3f},{subtitles_filter(ass, fonts)},"
+        f"[s{i}]trim=start={start:.3f}:duration={length:.3f},{ass_filter(ass, fonts)},"
         f"setpts=PTS-STARTPTS[c{i}]"
         for i, (start, length) in enumerate(windows)
     ]

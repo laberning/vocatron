@@ -35,7 +35,7 @@ from vocatron.core.mp4_tags import (
 )
 from vocatron.core.song import MediaTags
 from vocatron.core.worker import effective_limit
-from vocatron.engines.child import kill, run_child
+from vocatron.engines.child import communicate, kill, popen, run_child
 from vocatron.engines.protocols import Mp3Request, RenderRequest, RenderResult, Watch
 from vocatron.engines.resources import FONT_FILE
 
@@ -113,22 +113,14 @@ def _pipe(decode: Command, encode: Command, timeout: float, watch: Watch | None 
     bound, by_song = effective_limit(timeout, (watch or Watch()).time_left())
     try:
         with (
-            subprocess.Popen(
-                decode, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True
-            ) as reader,
-            subprocess.Popen(
-                encode,
-                stdin=reader.stdout,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                start_new_session=True,
-            ) as writer,
+            popen(decode, stdin=None) as reader,
+            popen(encode, stdin=reader.stdout) as writer,
         ):
             if reader.stdout is not None:
                 reader.stdout.close()  # so the reader gets SIGPIPE if the writer dies
             try:
-                _, encode_error = writer.communicate(timeout=bound)
-                _, decode_error = reader.communicate(timeout=bound)
+                _, encode_error = communicate(writer, bound)
+                _, decode_error = communicate(reader, bound)
             except BaseException:  # a timeout or a second Ctrl-C: leave no process behind
                 kill(writer)
                 kill(reader)

@@ -206,7 +206,7 @@ def test_the_worker_writes_four_stems_that_add_up_to_the_song(tmp_path: Path) ->
     song = write_wav(tmp_path / "song.wav", 0.6)
     job = make_job(tmp_path, song)
     assert run_worker(job, tmp_path) == 0
-    result = SeparationResult.model_validate_json(Path(job.result_path).read_text())
+    result = SeparationResult.model_validate_json(Path(job.result_path).read_text(encoding="utf-8"))
     assert result.device == "cpu"
     assert result.peak_vram_gib is None
     stems: dict[str, Audio] = {
@@ -220,7 +220,7 @@ def test_the_worker_writes_four_stems_that_add_up_to_the_song(tmp_path: Path) ->
     total = stems["lead"] + stems["backing"] + stems["instrumental"]
     assert float(np.max(np.abs(total - mix))) < 1e-4
     assert np.allclose(stems["karaoke"], stems["instrumental"] + stems["backing"], atol=1e-5)
-    log = Path(job.log_path).read_text()
+    log = Path(job.log_path).read_text(encoding="utf-8")
     for step in ("decoding", "loading vocals on cpu", "loading karaoke on cpu", "writing stems"):
         assert step in log
 
@@ -264,7 +264,7 @@ def test_an_out_of_memory_error_exits_with_its_own_code(
     monkeypatch.setattr(worker, "separate", full)
     job = make_job(tmp_path, write_wav(tmp_path / "song.wav", 0.2))
     assert run_worker(job, tmp_path) == EXIT_OUT_OF_MEMORY
-    assert "out of memory" in Path(job.log_path).read_text()
+    assert "out of memory" in Path(job.log_path).read_text(encoding="utf-8")
 
 
 def test_the_probe_prints_the_free_gpu_memory_as_json(

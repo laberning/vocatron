@@ -13,8 +13,8 @@ registered profile.
 from vocatron.core.measure import TextMeasurer, TextRasteriser
 from vocatron.core.profiles.check import check_profile as find_problems
 from vocatron.core.profiles.model import Profile, parse_profile
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.resources import PackageResources
 
 
@@ -31,8 +31,8 @@ def check_profile(
         text,
         expected_name=name,
         overrides={},
-        measurer=measurer or PillowMeasurer(font),
-        rasteriser=rasteriser or PillowRasteriser(font),
+        measurer=measurer or HarfBuzzMeasurer(font),
+        rasteriser=rasteriser or HarfBuzzRasteriser(font),
     )
     assert problems == []
     return parse_profile(name, text)

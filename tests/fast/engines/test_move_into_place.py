@@ -137,6 +137,7 @@ def test_a_copy_that_cannot_be_renamed_leaves_no_partial_file(
     assert list(target.parent.iterdir()) == []
 
 
+@pytest.mark.symlinks
 def test_deleting_a_folder_never_follows_a_link_out_of_it(tmp_path: Path) -> None:
     outside = tmp_path / "music"
     outside.mkdir()
@@ -156,6 +157,7 @@ def test_deleting_a_folder_never_follows_a_link_out_of_it(tmp_path: Path) -> Non
     assert (outside / "song.mp3").read_bytes() == b"audio"
 
 
+@pytest.mark.symlinks
 def test_the_disk_resolves_links_and_keeps_what_does_not_exist(tmp_path: Path) -> None:
     store = LocalFileStore()
     (tmp_path / "music").mkdir()

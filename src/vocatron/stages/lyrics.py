@@ -25,6 +25,7 @@ from vocatron.core.lyrics.document import (
     FormatError,
     Kind,
     Line,
+    compose,
     format_time,
     has_singer_marks,
     parse_length,
@@ -141,10 +142,11 @@ class LyricsStage(TypedStage[LyricsSettings]):
     # 4: the voice of every line: `{&}` and the same .lrc time (ADR-0052, lyrics.json v4)
     # 5: whether a line has a singer mark of its own (ADR-0054, lyrics.json v5)
     # 6: only a mark at the start of a line counts as its own (ADR-0054)
+    # 7: the text is composed Unicode (NFC), whatever the file holds (ADR-0062)
     # Not raised for the choice of the version that fits the recording's length (ADR-0008): stored
     # lyrics (the sidecar, the provider's kept file) are used as they are and never looked up
     # again, so the rule applies to new lookups only and no stored result is out of date.
-    version = 6
+    version = 7
     inputs = (SONG_FILE,)
     output = LYRICS_FILE
     output_model = LyricsFile
@@ -443,7 +445,7 @@ def _assemble(
         written_hash=digest
         if fresh or forgotten
         else (previous.written_hash if previous else None),
-        original=carried.original if carried else material.original,
+        original=compose(carried.original if carried else material.original),
         lines=[
             LyricLine(
                 text=line.text,

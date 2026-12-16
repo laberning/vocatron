@@ -50,6 +50,9 @@ The lyrics stage cleans what it found for the alignment:
   of an emoji go with a dropped emoji, and a tab becomes a plain space.
   A letter, accent or digit that the font cannot draw (a script it does not cover, such as Thai)
   stops the song at once, with the line and the character.
+- Letters are written as one character: an umlaut that a tool wrote as a letter plus a combining
+  mark (common in files from macOS) becomes the single letter `ä`, so every system draws it the
+  same way. Your lyrics file is not changed, only the text Vocatron keeps in `lyrics.json`.
 - The original text stays in `lyrics.json` in the work folder.
 
 It also detects the language (German and English, see [Languages](languages.md)); a song in

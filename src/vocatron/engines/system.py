@@ -2,9 +2,11 @@
 
 import shutil
 import subprocess
+import sys
 import warnings
+from pathlib import Path
 
-from vocatron.core.system import TorchInfo
+from vocatron.core.system import INSTALLED_MARKER, SetupKind, TorchInfo
 
 COMMAND_TIMEOUT = 30  # seconds; a broken binary must not hang the command
 
@@ -16,7 +18,13 @@ def run_ffmpeg(*args: str) -> str | None:
         return None
     try:
         result = subprocess.run(
-            [path, *args], capture_output=True, text=True, check=True, timeout=COMMAND_TIMEOUT
+            [path, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+            timeout=COMMAND_TIMEOUT,
         )
     except OSError, subprocess.SubprocessError:
         return None
@@ -24,7 +32,16 @@ def run_ffmpeg(*args: str) -> str | None:
 
 
 class LocalSystemProbe:
-    """The real machine."""
+    """The real machine.
+
+    Args:
+        clone: The folder of the Vocatron copy that runs (``cli.app.clone_folder``); the marker
+            file of an installed copy (ADR-0064) lies in it. Without it, this is a clone.
+    """
+
+    def __init__(self, clone: Path | None = None) -> None:
+        """Remember the folder of the running copy, where the marker of an installed one lies."""
+        self._clone = clone
 
     def ffmpeg_version(self) -> str | None:
         """Return the output of ``ffmpeg -version``, or ``None`` if ffmpeg cannot be run."""
@@ -44,6 +61,8 @@ class LocalSystemProbe:
                 [path, "--help"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
                 timeout=COMMAND_TIMEOUT,
             )
@@ -51,6 +70,14 @@ class LocalSystemProbe:
             return None
         lines = (result.stdout + result.stderr).strip().splitlines()
         return lines[0] if lines else None
+
+    def setup_kind(self) -> SetupKind:
+        """Return ``windows`` on Windows, ``installed`` for a copy made by the install script."""
+        if sys.platform == "win32":
+            return "windows"
+        if self._clone is not None and (self._clone / INSTALLED_MARKER).is_file():
+            return "installed"
+        return "clone"
 
     def torch_info(self) -> TorchInfo | None:
         """Return version, CUDA version, GPU name and VRAM from PyTorch (imported here, lazily)."""

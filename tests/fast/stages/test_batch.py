@@ -11,6 +11,7 @@ from fakes.files import MemoryLog
 from fakes.models import returning, tiny_spec
 from fakes.songs import FakeWorld
 from fakes.stages import NeedsModelStage
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.song import Tags
 from vocatron.core.stage_file import Fingerprint, StageFile
 from vocatron.core.status import SongStatus
@@ -324,6 +325,7 @@ def model_stage(one_song: FakeWorld, monkeypatch: pytest.MonkeyPatch) -> FakeWor
     return one_song
 
 
+@POSIX_PATH_TEXT
 def test_a_stage_downloads_the_models_it_declares_on_first_use(model_stage: FakeWorld) -> None:
     assert run_all(model_stage)[0].state == "ok"
     assert [url for url, _ in model_stage.downloader.calls] == ["fake://tiny/w.bin"]

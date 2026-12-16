@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 import check_ci_targets
+from fakes.windows import NEEDS_MAKE
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -55,7 +56,7 @@ def test_third_party_credits_both_demo_songs() -> None:
     assert "Josh Woodward" in text
 
 
-def test_no_workflow_pins_uv_and_every_job_runs_on_one_runner() -> None:
+def test_no_workflow_pins_uv_and_every_job_runs_on_a_known_runner() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert re.fullmatch(r"==\d+\.\d+\.\d+", project["tool"]["uv"]["required-version"])
     runners: set[str] = set()
@@ -66,9 +67,11 @@ def test_no_workflow_pins_uv_and_every_job_runs_on_one_runner() -> None:
         for ref in re.findall(r"uses:\s*astral-sh/setup-uv@(\S+)", text):
             assert re.fullmatch(r"v\d+\.\d+\.\d+", ref), (path.name, ref)
         runners.update(re.findall(r"^\s+runs-on:\s*(\S+)", text, re.MULTILINE))
-    assert runners == {"ubuntu-26.04"}
+    # One runner for everything, but the fast tests also run on Windows (ADR-0062).
+    assert runners == {"ubuntu-26.04", "windows-2025"}
 
 
+@NEEDS_MAKE
 def test_make_installs_the_uv_version_pinned_in_pyproject() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pinned = project["tool"]["uv"]["required-version"].removeprefix("==")

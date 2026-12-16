@@ -7,6 +7,7 @@ import pytest
 
 from fakes.songs import FakeWorld
 from fakes.streams import STATE, Streams, state
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli.commands import Edges, run_library_scan, run_library_search
 from vocatron.core.names import state_folder_name
 from vocatron.core.song import Tags
@@ -67,6 +68,7 @@ def test_a_long_scan_shows_how_far_it_is(world: FakeWorld, monkeypatch: pytest.M
     assert streams.out.getvalue().splitlines()[:2] == ["read 2 of 5 files", "read 4 of 5 files"]
 
 
+@POSIX_PATH_TEXT
 def test_a_path_that_is_not_a_folder_is_a_usage_error(world: FakeWorld) -> None:
     streams = Streams(world, state)
     assert scan(streams, Path("/nowhere")) == 2
@@ -193,6 +195,7 @@ def test_the_limit_cuts_the_list(world: FakeWorld) -> None:
     assert len(streams.out.getvalue().splitlines()) == 2  # the scan line and one song
 
 
+@POSIX_PATH_TEXT
 def test_a_search_in_a_path_that_is_not_a_folder_is_a_usage_error(world: FakeWorld) -> None:
     streams = Streams(world, state)
     assert search(streams, "queen", folder=Path("/nowhere")) == 2

@@ -16,13 +16,13 @@ from vocatron.core.profiles import check as profiles_check
 from vocatron.core.profiles.check import check_profile
 from vocatron.core.profiles.model import BUILTIN_PROFILES, CLASSIC_PROFILES, Profile, parse_profile
 from vocatron.core.scene import Scene, Shortfall
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 
 RESOURCES = FakeResources()
 CDG_TEXT = RESOURCES.builtin_profile("blue-page") or ""
 TEXT = CDG_TEXT.replace("made_for_cdg: true", "made_for_cdg: false")  # the video checks only
-REAL = PillowMeasurer(RESOURCES.font_file())
+REAL = HarfBuzzMeasurer(RESOURCES.font_file())
 
 
 def problems(
@@ -362,8 +362,8 @@ def real_cdg_problems(name: str, overrides: dict[str, JsonValue] | None = None) 
         RESOURCES.builtin_profile(name) or "",
         expected_name=name,
         overrides=overrides or {},
-        measurer=PillowMeasurer(font),
-        rasteriser=PillowRasteriser(font),
+        measurer=HarfBuzzMeasurer(font),
+        rasteriser=HarfBuzzRasteriser(font),
     )
 
 

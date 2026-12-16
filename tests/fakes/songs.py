@@ -22,8 +22,8 @@ from fakes.tags import FakeTagReader
 from vocatron.core.models import MODELS
 from vocatron.core.song import Tags
 from vocatron.core.status import SongStatus
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.stages.batch import run_song
 from vocatron.stages.config import Config
 from vocatron.stages.songs import discover
@@ -80,7 +80,7 @@ class FakeWorld:
         timing depends on the shapes of the letters."""
         font = self.resources.font_file()
         self.engines = replace(
-            self.engines, measurer=PillowMeasurer(font), rasteriser=PillowRasteriser(font)
+            self.engines, measurer=HarfBuzzMeasurer(font), rasteriser=HarfBuzzRasteriser(font)
         )
 
     def song(self, path: Path, config: Config | None = None) -> Song:

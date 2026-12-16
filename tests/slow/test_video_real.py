@@ -10,6 +10,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from videoreal import (
     difference,
     entchen_scene,
     ink,
+    kerned_scene,
     look_scene,
     render_frame,
     rows_scene,
@@ -103,6 +105,56 @@ def test_the_text_libass_draws_lies_inside_the_boxes_the_layout_predicted(tmp_pa
             )
             checked += 1
     assert checked >= 5
+
+
+KERN_TOLERANCE = 2.5  # pixels: the soft edge of the ink and the side bearings of the end letters
+
+
+def kerned_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, tags: bool
+) -> list[tuple[int, float, float]]:
+    """Draw the lines of kerned capital pairs and return (ink width, runs, whole text) of each."""
+    if not tags:  # the same event without its karaoke tags: one run for the whole line
+
+        def without_tags(scene: Scene) -> str:
+            return re.sub(r"\\k[f]?\d+", "", write_ass(scene))
+
+        monkeypatch.setattr("videoreal.write_ass", without_tags)
+    scene = kerned_scene()
+    found: list[tuple[int, float, float]] = []
+    for line in scene.lines():
+        moment = line.sing_end - 0.05  # all of the line is in the colour of the sung text
+        frame = render_frame(scene, moment, tmp_path)
+        for shown in visible_lines(scene, moment):
+            ink_box = ink(frame, scene.slots[shown.slot])
+            assert ink_box is not None
+            runs = shown.spans[-1].x1  # what the layout measured: every syllable on its own
+            whole = MEASURER.width(shown.text, shown.size)  # the text shaped in one piece
+            found.append((ink_box[2] - ink_box[0] + 1, runs, whole))
+    return found
+
+
+def test_libass_kerns_each_syllable_and_the_layout_measures_it_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ADR-0063: libass shapes every syllable (a \k tag) as a run of its own, with the kerning of
+    # the font inside the run but not across its boundary; the layout sums the runs
+    found = kerned_lines(tmp_path, monkeypatch, tags=True)
+    assert len(found) >= 3
+    for drawn, runs, whole in found:
+        assert abs(drawn - runs) <= KERN_TOLERANCE, f"{drawn} px drawn, {runs:.1f} measured"
+        assert runs - whole > 5, "the text has kerning across syllables, or the test is blind"
+        assert abs(drawn - runs) < abs(drawn - whole)
+
+
+def test_libass_kerns_a_line_without_syllable_tags_as_a_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = kerned_lines(tmp_path, monkeypatch, tags=False)
+    assert len(found) >= 3
+    for drawn, runs, whole in found:
+        assert abs(drawn - whole) <= KERN_TOLERANCE, f"{drawn} px drawn, {whole:.1f} measured"
+        assert abs(drawn - whole) < abs(drawn - runs)
 
 
 def test_the_wipe_stands_where_the_scene_says(tmp_path: Path) -> None:

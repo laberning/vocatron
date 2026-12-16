@@ -24,8 +24,8 @@ from vocatron.core.layout.phrases import phrases_from
 from vocatron.core.profiles.picture import picture_text
 from vocatron.core.scene import CardElement
 from vocatron.core.wordmark import BAND_COLOURS, FIELD_COLOUR, pixel_word_cells
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.resources import PackageResources
 
 pytestmark = [
@@ -60,8 +60,8 @@ def written(
         phrases_from(song.words, song.lines, chosen.font.case),
         picture_text(song),
         chosen,
-        PillowMeasurer(resources.font_file()),
-        PillowRasteriser(resources.font_file()),
+        HarfBuzzMeasurer(resources.font_file()),
+        HarfBuzzRasteriser(resources.font_file()),
     )
     (title,) = [e for e in fit.scene.elements if isinstance(e, CardElement) and e.kind == "title"]
     assert title.mark is not None and title.mark.pixel

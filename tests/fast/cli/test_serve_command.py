@@ -8,11 +8,13 @@ import pytest
 
 from fakes.songs import FakeWorld
 from fakes.streams import CLONE, STATE, Streams, state
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.cli import app as cli_app
-from vocatron.cli.commands import INSTALL_PROVIDER, run_serve
+from vocatron.cli.commands import run_serve
 from vocatron.core.errors import UsageError
 from vocatron.core.names import state_folder_name
 from vocatron.core.provider.auth import KEYS_VARIABLE
+from vocatron.core.system import INSTALL_COMMAND, provider_missing_problem
 from vocatron.stages.config import Config
 from vocatron.stages.progress import TIMINGS_FILE
 from vocatron.stages.serve import ServerSetup
@@ -61,6 +63,7 @@ def streams(world: FakeWorld) -> Streams:
     return Streams(world, state)
 
 
+@POSIX_PATH_TEXT
 def test_the_server_gets_a_checked_setup_and_the_command_says_where(streams: Streams) -> None:
     server = RecordingServer()
     assert serve(streams, server) == 0
@@ -93,12 +96,22 @@ def test_with_a_key_no_warning_is_printed_and_the_key_is_never_printed(world: Fa
 
 def test_without_the_extra_the_command_says_how_to_install_it(streams: Streams) -> None:
     assert serve(streams, None) == 2
-    assert INSTALL_PROVIDER in streams.err.getvalue()
+    assert provider_missing_problem("clone") in streams.err.getvalue()
     assert "vocatron[provider]" in streams.err.getvalue()
     assert "PROVIDER=1" not in streams.err.getvalue()
+
+
+def test_an_installed_copy_without_the_extra_names_the_install_command(
+    world: FakeWorld, streams: Streams
+) -> None:
+    world.probe.kind = "installed"
+    assert serve(streams, None) == 2
+    assert INSTALL_COMMAND in streams.err.getvalue()
+    assert "make" not in streams.err.getvalue()
     assert streams.out.getvalue() == ""
 
 
+@POSIX_PATH_TEXT
 def test_a_folder_that_is_not_one_is_a_usage_error(streams: Streams) -> None:
     server = RecordingServer()
     assert serve(streams, server, folder=Path("/nowhere")) == 2
@@ -249,6 +262,7 @@ def test_without_a_setting_the_output_folder_is_the_state_folder_of_the_music_fo
     assert f"keeping its index and its work in {OWN}" in streams.out.getvalue()
 
 
+@POSIX_PATH_TEXT
 def test_a_folder_in_the_file_or_on_the_command_line_is_used_as_before(world: FakeWorld) -> None:
     world.add_song(MUSIC / "a.mp3")
     world.store.add(CONFIG, b"provider:\n  handover: /media/handover\noutput:\n  folder: made\n")
@@ -286,6 +300,7 @@ def test_the_state_folder_of_a_music_folder_is_the_same_each_time_and_not_shared
     assert first == again != other
 
 
+@POSIX_PATH_TEXT
 def test_the_state_folder_is_asked_only_when_no_output_folder_is_set_and_may_be_unknown(
     world: FakeWorld,
 ) -> None:
@@ -317,6 +332,7 @@ def test_two_ways_to_name_one_music_folder_give_one_state_folder(world: FakeWorl
     ("section", "folder"),
     [("output: {}\n", str(OWN)), ("output:\n  folder: karaoke\n", "/work/karaoke")],
 )
+@POSIX_PATH_TEXT
 def test_only_a_folder_that_the_file_names_counts_as_set(
     world: FakeWorld, section: str, folder: str
 ) -> None:

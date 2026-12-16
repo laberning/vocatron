@@ -34,10 +34,10 @@ from vocatron.core.profiles.picture import (
     render_picture_song,
 )
 from vocatron.core.scene import CardElement, CountdownElement, LineElement, Scene
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 
 RESOURCES = FakeResources()
-MEASURER = PillowMeasurer(RESOURCES.font_file())
+MEASURER = HarfBuzzMeasurer(RESOURCES.font_file())
 SONG = committed_song()
 
 

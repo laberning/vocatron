@@ -121,13 +121,13 @@ def test_a_worker_that_succeeds_gives_its_result_and_leaves_no_job_files(tmp_pat
     assert not (made.work / JOB_FILE).exists()
     assert not (made.work / RESULT_FILE).exists()
     assert "timeout 320 s" in " ".join(made.lines)  # 2 x 100 s + 120 s
-    assert "fake worker: ok on cuda, keep_backing=True" in made.log_path.read_text()
+    assert "fake worker: ok on cuda, keep_backing=True" in made.log_path.read_text(encoding="utf-8")
 
 
 def test_the_job_carries_the_models_and_keep_backing(tmp_path: Path) -> None:
     made = Request(tmp_path, keep_backing=False)
     separator("ok").separate(made.request)
-    assert "keep_backing=False" in made.log_path.read_text()
+    assert "keep_backing=False" in made.log_path.read_text(encoding="utf-8")
 
 
 def test_without_a_usable_gpu_auto_falls_back_to_the_cpu_with_a_warning(tmp_path: Path) -> None:
@@ -164,7 +164,9 @@ def test_the_gpu_is_probed_once_per_separator_in_a_session_of_its_own(
         sub = tmp_path / name
         sub.mkdir()
         probing.separate(Request(sub).request)
-    assert probes.read_text().splitlines() == ["probe own_session=True"]
+    assert probes.read_text(encoding="utf-8").splitlines() == [
+        f"probe own_session={fake_worker.OWN_SESSION}"
+    ]
 
 
 def test_an_unreadable_probe_counts_as_no_gpu(tmp_path: Path) -> None:
@@ -183,7 +185,7 @@ def test_a_worker_that_fails_gives_a_clear_error_with_the_end_of_the_log(tmp_pat
 
 
 def test_a_worker_that_is_killed_reports_the_signal(tmp_path: Path) -> None:
-    with pytest.raises(StageError, match="signal 9") as error:
+    with pytest.raises(StageError, match=fake_worker.KILLED_TEXT) as error:
         separator("killed").separate(Request(tmp_path).request)
     assert error.value.kind == "separation-failed"
 
@@ -244,7 +246,7 @@ def test_the_worker_runs_in_a_session_of_its_own_so_the_terminal_ctrl_c_misses_i
 ) -> None:
     made = Request(tmp_path)
     separator("ok").separate(made.request)
-    assert "own_session=True" in made.log_path.read_text()
+    assert f"own_session={fake_worker.OWN_SESSION}" in made.log_path.read_text(encoding="utf-8")
 
 
 def test_a_second_ctrl_c_kills_the_worker_it_waits_for(

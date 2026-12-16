@@ -8,6 +8,7 @@ from fakes.provider import (
     ALPHA,
     HANDOVER,
     MUSIC,
+    ROOT,
     SONG,
     SONG_ID,
     Party,
@@ -19,7 +20,7 @@ from vocatron.core.library.track import item_id
 from vocatron.core.lyrics.versions import Candidate
 from vocatron.core.names import state_folder_name
 
-STATE = Path("/state")
+STATE = ROOT / "state"
 OWN = STATE / state_folder_name(MUSIC)
 CANCELLED = "Cancelled - Song.mp3"
 FAILED = "Failed - Song.mp3"

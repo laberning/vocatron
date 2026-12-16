@@ -139,7 +139,8 @@ serving /music/party on http://127.0.0.1:8377 (Ctrl-C stops)
 
 It listens on `provider.host` and `provider.port` of the [configuration](config.md#provider)
 (`127.0.0.1` and `8377`) and runs until you press Ctrl-C, which stops it cleanly (`SIGTERM` does
-too). A port that is already taken ends the command with exit code 1.
+too; Windows has no `SIGTERM`, there only Ctrl-C stops it cleanly, see
+[Windows](install.md#windows)). A port that is already taken ends the command with exit code 1.
 
 ## Keys
 

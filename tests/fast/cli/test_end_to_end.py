@@ -146,12 +146,17 @@ def test_an_output_folder_that_cannot_be_created_exits_with_two(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["song.txt", "song.wav"]
 
 
+def fake_probe(clone: Path) -> FakeSystemProbe:
+    del clone  # the real probe looks for the marker of an installed copy there
+    return FakeSystemProbe()
+
+
 def test_models_doctor_and_offline_through_the_command_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "vocatron.yaml").write_text("models:\n  folder: models\n")
-    monkeypatch.setattr(app_module, "LocalSystemProbe", FakeSystemProbe)
+    monkeypatch.setattr(app_module, "LocalSystemProbe", fake_probe)
     monkeypatch.setenv("COLUMNS", "400")  # long paths must not wrap
 
     assert run(["models"]) == 0

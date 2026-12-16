@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.errors import StageError
 from vocatron.core.profiles.model import BUILTIN_PROFILES
 from vocatron.core.stage_file import settings_hash
@@ -44,6 +45,7 @@ def test_a_built_in_name_still_resolves_to_the_package(world: FakeWorld) -> None
     assert (found.label, found.path) == ("profiles/blue-page.yaml", None)
 
 
+@POSIX_PATH_TEXT
 def test_a_name_that_is_built_in_and_in_the_folder_is_an_error_with_the_way_out(
     world: FakeWorld,
 ) -> None:
@@ -118,6 +120,7 @@ def test_only_files_ending_in_exactly_yaml_are_own_profiles(world: FakeWorld) ->
     assert known_names(FOLDER, world.store)[-1] == "mine"
 
 
+@POSIX_PATH_TEXT
 def test_the_chosen_profile_is_found_by_name_or_by_path(world: FakeWorld) -> None:
     put(world, "mine")
     put(world, "full-page")

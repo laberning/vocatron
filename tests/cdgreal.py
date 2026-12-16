@@ -22,8 +22,8 @@ from vocatron.core.cdg.stream import CdgStream
 from vocatron.core.layout import sample
 from vocatron.core.layout.phrases import phrases_from
 from vocatron.core.scene import Scene
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 from vocatron.engines.resources import PackageResources
 
 CLONE = Path(__file__).resolve().parents[1]
@@ -69,8 +69,8 @@ def piece_stream(piece: sample.Piece, look: str) -> tuple[Scene, CdgStream]:
         phrases,
         text,
         chosen,
-        PillowMeasurer(resources.font_file()),
-        PillowRasteriser(resources.font_file()),
+        HarfBuzzMeasurer(resources.font_file()),
+        HarfBuzzRasteriser(resources.font_file()),
     )
     return fit.scene, fit.written
 

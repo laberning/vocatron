@@ -6,6 +6,7 @@ import pytest
 
 from fakes.lyrics import ENGLISH, ENTCHEN, HAENSCHEN, TWINKLE
 from fakes.songs import FakeWorld
+from fakes.windows import POSIX_PATH_TEXT
 from vocatron.core.alignment.file import AlignmentFile
 from vocatron.core.models import find_model
 from vocatron.core.song import Tags
@@ -67,6 +68,7 @@ def test_the_german_alignment_keeps_the_fingerprint_it_had_before(world: FakeWor
     )
 
 
+@POSIX_PATH_TEXT
 def test_an_english_song_is_aligned_with_the_english_model_and_the_file_says_so(
     mixed: FakeWorld,
 ) -> None:
@@ -96,6 +98,7 @@ def test_a_german_only_folder_never_asks_for_the_english_model(world: FakeWorld)
     assert {r.model.name for r in world.acoustic.requests} == {"wav2vec2-de"}
 
 
+@POSIX_PATH_TEXT
 def test_a_folder_of_german_and_english_songs_runs_in_one_batch(mixed: FakeWorld) -> None:
     songs = discover(MUSIC, Config(), mixed.engines)
     results = run_batch(songs, Config(), mixed.engines, Options())

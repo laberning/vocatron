@@ -58,8 +58,8 @@ from vocatron.core.wordmark import (
     pixel_band,
     pixel_word_cells,
 )
-from vocatron.engines.measure import PillowMeasurer
-from vocatron.engines.raster import PillowRasteriser
+from vocatron.engines.measure import HarfBuzzMeasurer
+from vocatron.engines.raster import HarfBuzzRasteriser
 
 SETTLED_WITHIN = 3.0
 """The whole start screen is drawn this many seconds after the start, well before it ends
@@ -446,8 +446,8 @@ def real_fit(look: str, title: str, artist: str, singers: dict[int, SingerInfo])
         sample.song_text(title, artist, 90.0, singers),
         chosen,
         fit_steps(chosen)[0],
-        PillowMeasurer(font),
-        PillowRasteriser(font),
+        HarfBuzzMeasurer(font),
+        HarfBuzzRasteriser(font),
     )
     return fit
 

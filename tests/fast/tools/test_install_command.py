@@ -1,10 +1,15 @@
 """Stage 1 tests for ``tools/install_command.py`` on temporary folders, never the real bin dir."""
 
+import sys
 from pathlib import Path
 
 import pytest
 
 import install_command
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="make install is not ported to Windows (ADR-0062)"
+)
 
 
 @pytest.fixture

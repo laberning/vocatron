@@ -14,7 +14,7 @@ from vocatron.core.worker import WorkerJob
 def assert_decode_failure_left_evidence(code: int, job: WorkerJob) -> None:
     """A worker that could not decode its audio exited with 1, logged why and wrote no result."""
     assert code == EXIT_FAILED
-    log = Path(job.log_path).read_text()
+    log = Path(job.log_path).read_text(encoding="utf-8")
     assert "failed: DecodeError" in log
     assert "Traceback" in log
     assert not Path(job.result_path).exists()

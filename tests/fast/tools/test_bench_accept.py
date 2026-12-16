@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import bench_accept
+from fakes.windows import NEEDS_MAKE
 
 
 def corpus_with(tmp_path: Path) -> Path:
@@ -86,6 +87,7 @@ def dry_run(target: str, *args: str, env_language: str | None = None) -> str:
         ("demo-accept", "VOCATRON_DEMO_LANGUAGE", "tests/slow/test_demo_real.py"),
     ],
 )
+@NEEDS_MAKE
 def test_the_language_of_the_command_line_reaches_the_test_under_the_name_it_reads(
     target: str, variable: str, reader: str
 ) -> None:
@@ -96,6 +98,7 @@ def test_the_language_of_the_command_line_reaches_the_test_under_the_name_it_rea
     assert f"{variable}=xx " not in dry_run(target, env_language="xx")
 
 
+@NEEDS_MAKE
 def test_bench_accept_takes_the_language_of_the_command_line_only() -> None:
     assert "bench_accept.py en " in dry_run("bench-accept", "LANGUAGE=en")
     assert "bench_accept.py de " in dry_run("bench-accept", env_language="en")

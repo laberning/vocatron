@@ -12,7 +12,7 @@ from PIL import Image
 
 import readme_gif
 from vocatron.core.schemas import parse_manifest
-from vocatron.engines.measure import PillowMeasurer
+from vocatron.engines.measure import HarfBuzzMeasurer
 from vocatron.engines.resources import PackageResources
 
 RESOURCES = PackageResources()
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.timeout(600)
 
 def test_the_gif_is_drawn_with_text_in_its_frames_and_the_pinned_digest(tmp_path: Path) -> None:
     target = tmp_path / "clip.gif"
-    inputs = readme_gif.make_gif(RESOURCES, PillowMeasurer(RESOURCES.font_file()), target)
+    inputs = readme_gif.make_gif(RESOURCES, HarfBuzzMeasurer(RESOURCES.font_file()), target)
     assert target.stat().st_size <= readme_gif.MAX_BYTES
     background = np.array([int(inputs.background[i : i + 2], 16) for i in (1, 3, 5)])
     with Image.open(target) as gif:

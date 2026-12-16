@@ -1,6 +1,7 @@
 """Stage 1: the lyrics stage on fakes: sidecar, lookup, cleaning, status, approval, language."""
 
 import json
+import unicodedata
 from dataclasses import replace
 from pathlib import Path
 
@@ -90,6 +91,45 @@ def test_a_sidecar_txt_is_used_and_the_lookup_never_asked(world: FakeWorld) -> N
     assert {line.singers for line in file.lines} == {"1"}
     assert file.original == ENTCHEN
     assert written_into_the_input_folder(world) == set()
+
+
+def test_decomposed_umlauts_of_a_sidecar_are_composed_in_the_stage_file_only(
+    world: FakeWorld,
+) -> None:
+    decomposed = unicodedata.normalize("NFD", ENTCHEN)
+    assert decomposed != ENTCHEN
+    world.add_song(AUDIO, lyrics=decomposed)
+    assert run(world).state == "ok"
+    file = lyrics_of(world)
+    assert [line.text for line in file.lines] == ENTCHEN.splitlines()
+    assert file.original == ENTCHEN
+    assert world.store.files[TXT] == decomposed.encode()  # the file of the user is kept
+
+
+def test_decomposed_umlauts_of_a_lookup_are_composed_in_the_file_written_and_the_stage_file(
+    bare: FakeWorld,
+) -> None:
+    bare.lyrics.records = [record(1, unicodedata.normalize("NFD", ENTCHEN))]
+    assert run(bare).state != "failed"  # one source only: review
+    assert [line.text for line in lyrics_of(bare).lines] == ENTCHEN.splitlines()
+    assert lyrics_of(bare).original == ENTCHEN
+    kept = written(bare, TXT)
+    assert kept is not None
+    assert unicodedata.normalize("NFC", kept) == kept
+
+
+def test_a_decomposed_original_carried_from_an_earlier_run_is_composed(bare: FakeWorld) -> None:
+    bare.lyrics.records = [record(1)]
+    run(bare)
+    path = song_of(bare).work_dir / "lyrics.json"
+    old = json.loads(bare.store.read_text(path) or "")
+    old["original"] = unicodedata.normalize("NFD", ENTCHEN)  # kept by an earlier stage version
+    old["fingerprint"]["stage_version"] -= 1
+    bare.store.write_text(path, json.dumps(old))
+    status = run(bare)
+    assert {o.stage: o.action for o in status.stages}["lyrics"] == "ran"
+    file = lyrics_of(bare)
+    assert (file.versions_considered, file.original) == (1, ENTCHEN)  # carried, then composed
 
 
 def test_a_sidecar_lrc_beats_a_txt(world: FakeWorld) -> None:

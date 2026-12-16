@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Installation
+
+- One command installs, updates and removes Vocatron on Linux and WSL2 (x86-64): the install
+  script `install.sh` of a release, without root and without git, make, Python or ffmpeg. It
+  builds the locked environment (the CUDA or the CPU build of PyTorch, `VOCATRON_TORCH` forces
+  one), downloads uv, ffmpeg 8.1 and `fdkaac` with every file checked by SHA-256, tries the new
+  version before it replaces the command, and keeps models and timings on an update. A failed or
+  interrupted update leaves the old version working. `make release-files` makes the script and the
+  source archive of a release. `vocatron doctor` and `vocatron serve` name the install command, never
+  `make`, in an installed copy.
+- A forced PyTorch build (`VOCATRON_TORCH=cuda` or `cpu`) is remembered by later updates, `auto` forgets
+  it; updates reuse the packages in uv's cache by hard links.
+- Development stays as it was: `make setup` and `make install` in a clone.
+
+### Windows
+
+- Runs natively on Windows 11 without WSL: children are started and stopped in one place (a process
+  group and the whole tree on Windows), files are synced and read the same on both systems, and
+  `vocatron doctor` names commands that exist on Windows. The fast tests run on Windows in CI.
+  The setup is in the install guide.
+- Lyrics are composed to one character per letter (an umlaut written as a letter plus a combining
+  mark becomes `ä`), so every system draws them the same; the lyrics file itself is not changed.
+- Text is laid out with HarfBuzz on every system: a line has the same width, with the kerning of
+  the font, on Windows, Linux and macOS, and the CD+G draws every letter and combining mark where
+  HarfBuzz puts it. The MP4 text is drawn with the kerning of the font too (libass with the
+  complex shaper), and the layout measures a line the way libass shapes it, one syllable at a
+  time. A song that is made again is laid out and rendered again; separation and alignment are
+  kept.
+
 ## [0.1.0] - unreleased
 
 The first public release: a song and its lyrics become a karaoke video, locally, from one command.

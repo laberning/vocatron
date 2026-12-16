@@ -42,6 +42,7 @@ nav:
       - Test harness: dev/harness.md
       - The local corpus: dev/corpus.md
       - Contributing: contributing.md
+      - The install script: dev/installer.md
       - Releasing: dev/releasing.md
       - API reference: dev/api.md
   - ADRs:

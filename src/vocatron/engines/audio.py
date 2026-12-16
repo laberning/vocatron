@@ -21,7 +21,7 @@ def _ffmpeg(command: list[str], data: bytes | None, what: str) -> bytes:
     Raises:
         DecodeError: If ffmpeg is missing, fails or times out; ``what`` says what was attempted.
     """
-    try:
+    try:  # not apart like engines.child: inside a worker it must die with the worker's group
         result = subprocess.run(
             command, input=data, capture_output=True, check=False, timeout=DECODE_TIMEOUT
         )
