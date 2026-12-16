@@ -29,6 +29,7 @@ import pytest
 from realworld import demo_folder
 from vocatron.cli.app import clone_folder
 from vocatron.core.library.track import item_id
+from vocatron.core.provider.events import KEEPALIVE_SECONDS
 
 pytestmark = [pytest.mark.gpu, pytest.mark.enable_socket, pytest.mark.timeout(1800)]
 
@@ -58,7 +59,12 @@ def call(port: int, path: str, method: str = "GET", body: object = None) -> tupl
 
 
 class Stream:
-    """A status stream read by a thread: its ``data:`` events and comment lines, in order."""
+    """A status stream read by a thread: its ``data:`` events and comment lines, in order.
+
+    It is ready once its first comment line has come: the headers are sent before the server
+    subscribes the stream in a thread, and an event in between would land in the snapshot
+    instead of coming live. The first keepalive comes from the subscription itself.
+    """
 
     def __init__(self, port: int) -> None:
         self.connection = http.client.HTTPConnection("127.0.0.1", port, timeout=EVENT_SECONDS)
@@ -68,8 +74,11 @@ class Stream:
         self.response = self.connection.getresponse()
         self.events: queue.Queue[dict[str, Any]] = queue.Queue()
         self.comments = 0
+        self.opened = threading.Event()
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
+        assert self.opened.wait(KEEPALIVE_SECONDS * 3), "the status stream sent no keepalive"
+        assert self.events.empty(), "a fresh server showed downloads in the snapshot"
 
     def _read(self) -> None:
         try:
@@ -79,6 +88,7 @@ class Stream:
                     self.events.put(json.loads(text.removeprefix("data: ")))
                 elif text.startswith(":"):
                     self.comments += 1
+                    self.opened.set()
         except OSError, http.client.HTTPException:
             pass  # the connection ended with the server
 
