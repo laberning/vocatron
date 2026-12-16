@@ -342,11 +342,14 @@ def test_a_song_that_no_step_brings_in_time_is_written_all_the_same_with_a_warni
     )
     assert stored.reasons == [reason]
     assert f"cdg: {reason}" in status.reasons
-    assert (stored.step, stored.step_name) == (1, "coarser wipe")
-    assert stored.values is not None and stored.values.wipe_columns == 6
+    # no step is better than another here: the earliest, the look as declared, is written
+    assert (stored.step, stored.step_name) == (0, "as declared")
     assert world.store.size(OUT / "Artist - Title.cdg") is not None
     log = "\n".join(world.store.log_lines(WORK / "log.txt"))
-    assert "cdg: warning: not in time even with coarser wipe" in log
+    assert (
+        "cdg: warning: not in time at any step, kept step 0 (as declared): lines drawn late: "
+        in log
+    )
 
 
 def test_a_song_in_time_records_step_zero_and_the_values_of_the_look(one: FakeWorld) -> None:

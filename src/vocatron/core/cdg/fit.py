@@ -1,12 +1,13 @@
-"""Fit a song to the CD+G timing, falling back in fixed steps (ADR-0029).
+"""Fit a song to the CD+G timing, falling back in fixed steps (ADR-0029, ADR-0065).
 
 A song is *in time* when every line is fully drawn before its first syllable and the wipe is at
 most ``MAX_WIPE_LAG`` behind. ``fit_stream`` lays the song out and writes the stream as the look
 declares it; when that is not in time it tries the fallback steps of ``vocatron.core.cdg.look``
 (for a page look its pages turning line by line, ADR-0041; the lead-in minimum raised to the look's
 target and then to its maximum, then the wipe at 6 pixels) and returns the first step that is in
-time, or the last one with ``in_time`` false. The ``cdg`` stage and the CD+G check of
-``vocatron profiles check`` both call it, so they cannot disagree.
+time; when none is, the one with the fewest late lines (ADR-0065), with ``in_time`` false. The
+``cdg`` stage and the CD+G check of ``vocatron profiles check`` both call it,
+so they cannot disagree.
 """
 
 from collections.abc import Sequence
@@ -59,6 +60,23 @@ class Fit:
         return self.late_lines == 0 and self.wipe_lag <= MAX_WIPE_LAG
 
 
+def fit_rank(fit: Fit) -> tuple[int, bool, int]:
+    """Rank a written step; the smaller the better (ADR-0065).
+
+    Fewest late lines first, then a wipe that keeps up (at most ``MAX_WIPE_LAG`` behind), then the
+    earliest step, the closest to the look.
+    """
+    return (fit.late_lines, fit.wipe_lag > MAX_WIPE_LAG, fit.step.number)
+
+
+def kept_step(fit: Fit) -> str:
+    """Name the step written for a song that is not in time at any step, for messages.
+
+    For example ``step 0 (as declared)``; the song log and ``vocatron profiles check`` both say it.
+    """
+    return f"step {fit.step.number} ({fit.step.name})"
+
+
 def write_step(
     phrases: Sequence[Phrase],
     song: SongText,
@@ -95,15 +113,15 @@ def fit_stream(
         rasteriser: Draws the letters.
 
     Returns:
-        The first step in time, or the last step when none is.
+        The first step in time; when none is, every step is tried and the best by ``fit_rank``.
 
     Raises:
         StageError: ``cdg-palette`` if the look needs more than 16 colours.
     """
-    first, *later = fit_steps(profile)
-    fit = write_step(phrases, song, profile, first, measurer, rasteriser)
-    for step in later:
-        if fit.in_time:
-            break
+    tried: list[Fit] = []
+    for step in fit_steps(profile):
         fit = write_step(phrases, song, profile, step, measurer, rasteriser)
-    return fit
+        if fit.in_time:
+            return fit
+        tried.append(fit)
+    return min(tried, key=fit_rank)

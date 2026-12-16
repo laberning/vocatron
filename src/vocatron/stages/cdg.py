@@ -5,8 +5,9 @@ It runs after ``render`` and only when ``cdg`` is in the config's ``outputs``; o
 CD+G screen with the CD+G profile of the look (``vocatron.core.cdg.look``), writes the packets of
 the scene as ``Artist - Title.cdg`` (``vocatron.core.cdg.fit`` falls back in fixed steps when a
 song does not keep the timing) and encodes the karaoke stem to ``Artist - Title.mp3`` with the
-silent intro in front. A song that is not in time after the last fallback step is written all the
-same and needs review: ``cdg.json`` gets the reason "CD+G not in time" (ADR-0041). A look that is
+silent intro in front. A song that is not in time at any fallback step is written all the same, at
+the best step (ADR-0065), and needs review: ``cdg.json`` gets the reason "CD+G not in time"
+(ADR-0041). A look that is
 not made for CD+G fails here, for each song, with
 ``cdg-not-made-for-cdg``; the video is made before. With ``cdg_zip`` the pair is packed into
 ``Artist - Title.zip`` and not written loose. Turning CD+G on or off never renders the MP4 again,
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import override
 
 from vocatron.core.cdg.file import CdgFile, CdgValues
-from vocatron.core.cdg.fit import Fit, fit_stream
+from vocatron.core.cdg.fit import Fit, fit_stream, kept_step
 from vocatron.core.cdg.look import cdg_section
 from vocatron.core.cdg.pack import ZIP_TIME, pair_names, zip_name
 from vocatron.core.cdg.palette import hex_of
@@ -84,8 +85,9 @@ class CdgStage(TypedStage[CdgSettings]):
     # cannot draw are dropped from title, artist and singer names (ADR-0046); 8: the MP3 gets
     # Duet to Quintet in its TAG frame (ADR-0047); 9: the start screen with the wordmark in pixel
     # letters, in its own palette that the song's palette replaces when it ends (ADR-0056); 10:
-    # every letter is drawn where HarfBuzz places it, the cell has the measured width (ADR-0063)
-    version = 10
+    # every letter is drawn where HarfBuzz places it, the cell has the measured width (ADR-0063);
+    # 11: a song not in time at any step keeps the step with the fewest late lines (ADR-0065)
+    version = 11
     inputs = ("syllables.json", "lyrics.json", "song.json", TEMPO_FILE, stem_path("karaoke"))
     output = CDG_FILE
     output_model = CdgFile
@@ -220,7 +222,7 @@ def _values_of(fit: Fit) -> CdgValues:
 
 
 def _not_in_time(fit: Fit) -> str:
-    """Return the review reason of a song that is not in time after the last fallback step."""
+    """Return the review reason of a song that is not in time at any fallback step."""
     return (
         f"CD+G not in time: {fit.late_lines} lines drawn late, "
         f"wipe {fit.wipe_lag * 1000:.0f} ms behind"
@@ -238,7 +240,7 @@ def _log_fit(ctx: StageContext, fit: Fit) -> None:
         ctx.log(f"cdg: fallback step {fit.step.number} of {fit.steps - 1}: {fit.step.name}")
     if not fit.in_time:
         ctx.log(
-            f"cdg: warning: not in time even with {fit.step.name}: lines drawn late: "
+            f"cdg: warning: not in time at any step, kept {kept_step(fit)}: lines drawn late: "
             f"{fit.late_lines}, wipe {fit.wipe_lag * 1000:.0f} ms behind; "
             "check the look with `vocatron profiles check`"
         )

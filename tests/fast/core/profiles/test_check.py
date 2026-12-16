@@ -262,7 +262,10 @@ def test_a_wipe_that_stays_behind_is_reported_at_wipe_columns(
     column = LOOK.splitlines()[LOOK_ROW - 1].index("wipe_columns") + 1
     assert found
     assert all(m.startswith(f"my/look.yaml:{LOOK_ROW}:{column}: cdg.wipe_columns: ") for m in found)
-    assert "the wipe is 200 ms behind (at most 50 ms), even with as declared" in found[0]
+    assert (
+        "the wipe is 200 ms behind (at most 50 ms) at every step, kept step 0 (as declared)"
+        in found[0]
+    )
 
 
 def test_a_broken_layout_rule_on_the_cdg_screen_names_file_and_cdg_only(
@@ -379,4 +382,4 @@ def test_a_page_look_that_cannot_draw_its_pages_in_time_fails_on_the_song_withou
     }
     found = real_cdg_problems("blue-page", stuck)
     late = [m for m in found if "not fully drawn before they are sung" in m]
-    assert any("pages back to back:" in m and "even with " in m for m in late)
+    assert any("pages back to back:" in m and "at every step, kept step " in m for m in late)

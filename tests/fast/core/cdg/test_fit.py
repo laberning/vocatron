@@ -1,15 +1,18 @@
 """Stage 1: the timing of a song on CD+G and the fallback steps (ADR-0029)."""
 
 from dataclasses import replace
+from functools import cache
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from pydantic import JsonValue
 
 from fakes.measure import FixedMeasurer
 from fakes.raster import FakeRasteriser
 from fakes.scenes import builtin_profile
-from vocatron.core.cdg.fit import MAX_WIPE_LAG, Fit, fit_stream, write_step
-from vocatron.core.cdg.look import fit_steps
+from vocatron.core.cdg.fit import MAX_WIPE_LAG, Fit, fit_rank, fit_stream, write_step
+from vocatron.core.cdg.look import FitStep, fit_steps
 from vocatron.core.cdg.stream import build_stream
 from vocatron.core.errors import StageError
 from vocatron.core.layout import sample
@@ -73,11 +76,10 @@ def test_the_next_step_takes_the_lead_in_maximum() -> None:
     assert result.profile.lead_in.min == 1.0
 
 
-def test_when_no_step_is_in_time_the_last_one_is_written_with_the_flag() -> None:
+def test_when_no_step_is_in_time_a_step_is_written_with_the_flag() -> None:
     look = late(lead_in={"min": 0.05, "target": 0.05, "max": 0.05})
     result = fit(look, song_of(QUICK))
-    assert result.step.number == result.steps - 1 == 1
-    assert result.step.name == "coarser wipe" and result.step.wipe_columns == 6
+    assert result.steps == 2 and result.step.number == 0  # a full tie: the earliest step
     assert not result.in_time and result.late_lines > 0
     assert len(result.written.stream) > 0  # the file is written all the same
 
@@ -173,3 +175,93 @@ def test_a_line_look_is_written_without_clearing_and_a_page_look_clears_first() 
         fit = real(builtin_profile(name), song, first_only=True)
         plain = build_stream(fit.scene, HarfBuzzRasteriser(FONT), fit.step.wipe_columns)
         assert (fit.written.stream != plain.stream) is clears, name
+
+
+@cache
+def written_once() -> Fit:
+    """One written step to copy from, made once: every example of the property test reuses it."""
+    return declared(late(), song_of())
+
+
+def faked(base: Fit, number: int, late_lines: int, wipe_lag: float = 0.0) -> Fit:
+    """A written step with the given number of late lines and wipe lag."""
+    scheduled = replace(base.written.scheduled, missed=tuple(range(late_lines)), wipe_lag=wipe_lag)
+    return replace(
+        base,
+        step=replace(base.step, number=number),
+        written=replace(base.written, scheduled=scheduled),
+    )
+
+
+def fit_with_outcomes(
+    monkeypatch: pytest.MonkeyPatch, outcomes: list[tuple[int, float]]
+) -> tuple[Fit, list[int]]:
+    """Run ``fit_stream`` on a look with four steps, each step giving the (late, lag) listed."""
+    look = late(lead_in={"min": 0.05, "target": 1.0, "max": 2.0})
+    assert len(fit_steps(look)) == len(outcomes) == 4
+    base = written_once()
+    tried: list[int] = []
+
+    def write(
+        _phrases: object, _song: object, _profile: object, step: FitStep, *_tools: object
+    ) -> Fit:
+        tried.append(step.number)
+        count, lag = outcomes[step.number]
+        return replace(faked(base, step.number, count, lag), step=step)
+
+    monkeypatch.setattr("vocatron.core.cdg.fit.write_step", write)
+    return fit(look, song_of()), tried
+
+
+def test_the_first_step_in_time_is_written_and_no_later_step_is_tried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, tried = fit_with_outcomes(monkeypatch, [(3, 0.0), (0, 0.0), (0, 0.0), (0, 0.0)])
+    assert (result.step.number, result.in_time, tried) == (1, True, [0, 1])
+
+
+def test_when_no_step_is_in_time_the_one_with_the_fewest_late_lines_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, tried = fit_with_outcomes(monkeypatch, [(4, 0.0), (2, 0.0), (3, 0.0), (5, 0.0)])
+    assert (result.step.number, result.late_lines, tried) == (1, 2, [0, 1, 2, 3])
+    assert not result.in_time
+
+
+def test_a_tie_on_late_lines_is_decided_by_the_wipe_keeping_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lagging = MAX_WIPE_LAG + 0.01
+    result, _ = fit_with_outcomes(monkeypatch, [(2, lagging), (2, lagging), (2, 0.0), (3, 0.0)])
+    assert result.step.number == 2
+
+
+def test_a_full_tie_is_decided_by_the_earliest_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, _ = fit_with_outcomes(monkeypatch, [(2, 0.0), (2, 0.0), (2, 0.0), (2, 0.0)])
+    assert result.step.number == 0
+
+
+@given(
+    st.lists(
+        st.tuples(st.integers(0, 6), st.sampled_from([0.0, 0.05, 0.2])), min_size=4, max_size=4
+    )
+)
+def test_the_written_step_is_never_worse_than_any_tried_step(
+    outcomes: list[tuple[int, float]],
+) -> None:
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        result, tried = fit_with_outcomes(monkeypatch, outcomes)
+    fits = [faked(written_once(), i, count, lag) for i, (count, lag) in enumerate(outcomes)]
+    in_time = [f.step.number for f in fits if f.in_time]
+    if in_time:  # the first step in time, and nothing tried after it
+        assert (result.step.number, tried) == (in_time[0], list(range(in_time[0] + 1)))
+    else:
+        assert tried == [0, 1, 2, 3]
+        assert all(fit_rank(result) <= fit_rank(other) for other in fits)
+        assert result.late_lines == min(f.late_lines for f in fits)
+
+
+def test_a_wipe_of_exactly_50_ms_behind_still_keeps_up_in_the_ranking() -> None:
+    base = written_once()
+    assert fit_rank(faked(base, 1, 2, MAX_WIPE_LAG)) == (2, False, 1)
+    assert fit_rank(faked(base, 1, 2, MAX_WIPE_LAG + 0.01)) == (2, True, 1)

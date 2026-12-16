@@ -17,7 +17,7 @@ A broken layout rule is a bug of the layout and is reported without a key.
 
 from dataclasses import dataclass, field
 
-from vocatron.core.cdg.fit import MAX_WIPE_LAG, Fit, fit_stream
+from vocatron.core.cdg.fit import MAX_WIPE_LAG, Fit, fit_stream, kept_step
 from vocatron.core.cdg.look import cdg_profile
 from vocatron.core.config_errors import Issue, Location
 from vocatron.core.errors import StageError
@@ -59,14 +59,14 @@ def _contrast_issues(profile: Profile, chosen: Profile) -> list[Issue]:
 
 
 def _timing_issues(title: str, fit: Fit) -> list[Issue]:
-    """Return how a song misses the timing after the last fallback step."""
+    """Return how a song misses the timing at every fallback step, at the step kept."""
     found: list[Issue] = []
     if fit.late_lines:
         found.append(
             Issue(
                 ("cdg", "font_px"),
                 f"{title}: lines not fully drawn before they are sung: {fit.late_lines}, "
-                f"even with {fit.step.name}",
+                f"at every step, kept {kept_step(fit)}",
             )
         )
     if fit.wipe_lag > MAX_WIPE_LAG:
@@ -74,7 +74,7 @@ def _timing_issues(title: str, fit: Fit) -> list[Issue]:
             Issue(
                 ("cdg", "wipe_columns"),
                 f"{title}: the wipe is {fit.wipe_lag * 1000:.0f} ms behind "
-                f"(at most {MAX_WIPE_LAG * 1000:.0f} ms), even with {fit.step.name}",
+                f"(at most {MAX_WIPE_LAG * 1000:.0f} ms) at every step, kept {kept_step(fit)}",
             )
         )
     return found

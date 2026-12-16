@@ -110,7 +110,7 @@ German and English songs are supported.
   `cdg_zip: true` packs the pair into one zip. The MP3 carries the same tags as the video.
 - Draws the seven classic looks on the 300x216 CD+G screen of 16 colours and checks it with
   `vocatron profiles check`; a dense song falls back in fixed steps and is marked for review when
-  it is still not in time.
+  it is still not in time, and then keeps the step with the fewest late lines.
 
 ### Commands and status
 

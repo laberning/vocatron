@@ -180,8 +180,8 @@ the sweep keeps up.
 2. The line appears earlier: the look's minimum lead-in raised to its target, then to its maximum.
 3. The sweep gets coarser (6 pixels).
 
-`cdg.json` records the step taken and what was used. If no step is enough, the last one is written
-all the same, the song log says `cdg: warning: not in time ...` and the song gets the status
+`cdg.json` records the step taken and what was used. If no step is enough, the one with the fewest late lines is written
+(on equal counts one whose sweep keeps up, then the earliest step), the song log says `cdg: warning: not in time at any step, kept step ...` with the step written, and the song gets the status
 `review` with the reason "CD+G not in time" and the number of late lines and the lag of the sweep.
 A look that the check passes rarely needs a step.
 
