@@ -6,7 +6,10 @@ tests in ``tests/fast/engines/test_library_index.py`` run the kit over the in-me
 SQLite adapter.
 """
 
+import sys
 import threading
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from vocatron.core.library.track import Stamp, Track, item_id
@@ -71,38 +74,64 @@ def check_library(opener: LibraryOpener, file: Path) -> None:
     again.close()
 
 
+def _start(work: Callable[[], None], problems: list[BaseException]) -> threading.Thread:
+    """Run ``work`` in a thread that puts its failure into ``problems``."""
+
+    def run() -> None:
+        try:
+            work()
+        except BaseException as error:  # any failure of a thread is the finding
+            problems.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread
+
+
 def check_threads(opener: LibraryOpener, file: Path) -> None:
-    """Several threads read while one writes; none of them fails, the count never goes down."""
+    """Several threads read while others write; none of them fails, the count never goes down.
+
+    First one thread adds songs, then two at once replace them (remove and put in one ``apply``):
+    a reader that saw the index in between would count fewer songs.
+    """
     index = opener.open(file)
     stop = threading.Event()
     problems: list[BaseException] = []
-    counts: list[int] = []
 
     def read() -> None:
-        try:
-            last = 0
-            while not stop.is_set():
-                count = index.count()
-                assert count >= last
-                last = count
-                index.stamps()
-                index.names()
-            counts.append(last)
-        except BaseException as error:  # any failure of a reader is the finding
-            problems.append(error)
+        last = 0
+        while not stop.is_set():
+            count = index.count()
+            assert count >= last, "the count went down"
+            last = count
+            index.stamps()
+            index.names()
+            assert len(index.search("artist", 200)) >= last, "the search missed songs"
 
-    readers = [threading.Thread(target=read) for _ in range(4)]
-    for reader in readers:
-        reader.start()
+    def replace(first: int) -> None:
+        for start in range(first, 200, 40):
+            songs = [make_track(f"s/{n}.mp3", size=2) for n in range(start, start + 20)]
+            index.apply(songs, [song.path for song in songs])
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-5)  # switch threads often, or a gap in the fast fake is rarely seen
+    readers = [_start(read, problems) for _ in range(4)]
+    writers: list[threading.Thread] = []
     try:
         for start in range(0, 200, 20):
             index.apply([make_track(f"s/{n}.mp3") for n in range(start, start + 20)], [])
+        writers = [_start(partial(replace, first), problems) for first in (0, 20)]
+        for writer in writers:
+            writer.join(timeout=30)
     finally:
         stop.set()
         for reader in readers:
             reader.join(timeout=30)
+        sys.setswitchinterval(interval)
+    assert not any(thread.is_alive() for thread in [*readers, *writers]), "a thread hangs"
     assert problems == []
     assert index.count() == 200
+    assert {stamp.size for stamp in index.stamps().values()} == {2}
     index.close()
 
 
