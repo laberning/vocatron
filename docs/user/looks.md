@@ -23,8 +23,8 @@ picture has six, three in a row:
 - the countdown at the end of that break (bottom middle),
 - the end screen: the wordmark and the frame again, without the build-up (bottom right).
 
-Where two voices sing different lines at once, every look but `lyric-scroll` shows both lines
-together; `lyric-scroll` shows them one after the other ([The video](video.md)).
+Where two voices sing different lines at once, every look shows both lines together; where there
+is no room for them, only those lines are shown one after the other ([The video](video.md)).
 
 All ten looks at the moment "a line sung together":
 

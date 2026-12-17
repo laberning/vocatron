@@ -266,3 +266,43 @@ def fit_pair(  # noqa: PLR0913  # two lines, how to measure them and the size wi
     if any(each is None for each in sizes):
         return None
     return Fitted(first, min(each for each in sizes if each is not None), rows=(first, second))
+
+
+def fit_group(  # noqa: PLR0913  # the lines, how to measure them, the size window and the rows
+    lines: Sequence[Phrase],
+    measurer: TextMeasurer,
+    size: float,
+    min_size: float,
+    limit: float,
+    rows: int = 1,
+    *,
+    pop: Pop = NO_POP,
+) -> Fitted | None:
+    """Fit lines sung at once as the rows of one block at one size (ADR-0068).
+
+    Every line is fitted as ``fit`` does, and may wrap onto ``rows`` rows; a line that would have
+    to be split into lines does not fit the block. The block takes the smallest of the sizes.
+
+    Args:
+        lines: The lines top to bottom.
+        measurer: Measures the text.
+        size: The font size.
+        min_size: The smallest font size.
+        limit: The widest a row may be, outline and shadow already taken off.
+        rows: How many rows a line may be wrapped onto (``fit``).
+        pop: The growth of the word being sung (``fit``).
+
+    Returns:
+        The block with the rows of all lines in order and ``too_wide`` if one of them is; ``None``
+        if a line has to be split into lines.
+    """
+    fits = [fit(line, measurer, size, min_size, limit, rows, pop=pop) for line in lines]
+    if any(len(found) != 1 for found in fits):
+        return None
+    singles = [found[0] for found in fits]
+    return Fitted(
+        lines[0],
+        min(item.size for item in singles),
+        too_wide=any(item.too_wide for item in singles),
+        rows=tuple(row for item in singles for row in item.parts),
+    )

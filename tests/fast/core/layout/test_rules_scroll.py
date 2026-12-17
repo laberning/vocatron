@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from fakes.duets import look, scene_of, second
 from fakes.measure import FixedMeasurer
 from fakes.phrases import line as sung_line
 from fakes.rule_breaks import (
@@ -245,6 +246,25 @@ def test_rule_21_a_short_glide_is_fine_only_where_the_column_has_just_come_to_re
         Keyframe(time=18.0, y=low),
     ]
     assert len(calm_findings(scene, 1, off_rest)) == 1  # the same 0.1 s, but not from a rest
+
+
+def test_rule_21_a_short_glide_from_the_first_syllable_of_a_line_that_is_not_brief_is_found() -> (
+    None
+):
+    phrases = [sung_line(10.0, 12.0), sung_line(20.0, 22.0), sung_line(30.0, 32.0)]
+    scene = layout(
+        phrases, SongText("T", "A", 60.0, {}), SCROLL_PROFILE, (960, 720), FixedMeasurer()
+    )
+    path = scene.lines()[1].path  # at rest from 27.6 on, before the third line starts at 30.0
+    assert path[-2].time < 30.0 - 0.1
+    rest = path[-1].y
+    early = [
+        *path[:-1],
+        Keyframe(time=30.0, y=rest),
+        Keyframe(time=30.1, y=rest - 10.0),
+        Keyframe(time=path[-1].time, y=rest - 10.0),
+    ]
+    assert len(calm_findings(scene, 1, early)) == 1  # only a brief line may glide out so soon
 
 
 def test_rule_21_the_first_glide_may_be_short_but_a_later_one_may_not() -> None:
@@ -605,7 +625,7 @@ def test_rule_17_in_scroll_mode_one_line_is_sung_at_a_time() -> None:
             for s in second.spans
         ],
     )
-    assert any("more lines sung" in m for m in messages(both, SCROLL_PROFILE, 17))
+    assert any("not in one entry" in m for m in messages(both, SCROLL_PROFILE, 17))
 
 
 def test_the_overlap_check_looks_at_a_line_against_the_break_screen() -> None:
@@ -773,3 +793,127 @@ def test_rule_20_in_scroll_mode_a_line_has_no_enter_and_an_exit_of_at_most_the_e
     assert any("takes 0.9 s to exit" in m for m in messages(long, chosen, 20))
     coming = edit(scene, "line", before, enter=0.2)
     assert any("takes 0.2 s to enter" in m for m in messages(coming, chosen, 20))
+
+
+# ---------------------------------------------------------------- entries (ADR-0068)
+
+SCROLL = look("lyric-scroll")  # entries of lines sung at once (ADR-0068)
+PHRASES = [
+    sung_line(8, 10, "ee"),
+    second(20, 24, "aa bb"),  # starts first, stands below
+    sung_line(22, 26, "cc dd"),
+    sung_line(40, 44, "ff"),
+]
+
+
+def scene() -> Scene:
+    return scene_of(PHRASES, SCROLL)
+
+
+def test_two_lines_sung_at_once_are_one_entry_at_the_current_height() -> None:
+    lines = scene().lines()
+    above, below = lines[1], lines[2]
+    assert (above.voice, below.voice, above.row, below.row) == (1, 2, 0, 1)
+    assert (above.start, above.end) == (below.start, below.end)
+    assert above.start <= 20 - SCROLL.lead_in.min  # due as the earlier line starts
+    assert above.size == below.size
+    assert above.box.bottom <= below.box.y
+    view = scene().scroll
+    assert view is not None
+    middle = (above.box.y + below.box.bottom) / 2
+    assert abs(middle - view.current) < 1e-6  # the block stands where a line does
+    assert [k.time for k in above.path] == [k.time for k in below.path]
+
+
+def test_each_row_wipes_at_its_own_times_and_the_entry_stands_still_until_both_are_sung() -> None:
+    above, below = scene().lines()[1:3]
+    assert (below.sing_start, below.sing_end) == (20, 24)
+    assert (above.sing_start, above.sing_end) == (22, 26)
+    for row in (above, below):
+        moves = [
+            (a.time, b.time)
+            for a, b in zip(row.path, row.path[1:], strict=False)
+            if a.y - b.y > 1e-6
+        ]
+        assert all(end <= 20 or start >= 26 - SCROLL.scroll.shortest_glide for start, end in moves)
+
+
+def test_the_scene_is_clean_and_names_nothing_for_lines_that_fit_one_entry() -> None:
+    assert scene_findings(scene(), SCROLL) == []
+    assert not [s for s in scene().shortfalls if s.kind in ("overlap", "block")]
+
+
+def test_a_song_of_one_voice_is_laid_out_as_before() -> None:
+    lines = scene_of(
+        [sung_line(10, 14, "aa bb"), sung_line(16, 18, "cc"), sung_line(20, 24, "dd")], SCROLL
+    ).lines()
+    assert [line.row for line in lines] == [0, 0, 0]
+
+
+def test_rule_21_the_entry_stands_still_from_the_earliest_syllable_of_any_row() -> None:
+    base = scene()
+    above = base.lines()[1]
+    keys = [
+        Keyframe(time=above.start, y=above.text_y),
+        Keyframe(time=20.5, y=above.text_y),
+        Keyframe(time=20.9, y=above.text_y - 30),  # before the first voice's line starts, at 22
+        Keyframe(time=above.end, y=above.text_y - 30),
+    ]
+    below = base.lines()[2]
+    moved = edit(base, "line", 1, path=keys)
+    moved = edit(
+        moved,
+        "line",
+        2,
+        path=[Keyframe(time=k.time, y=k.y + below.text_y - above.text_y) for k in keys],
+    )
+    assert any("moves while it is sung" in m for m in messages(moved, SCROLL, 21))
+
+
+def test_rule_5_an_entry_is_due_before_the_earliest_row_starts() -> None:
+    base = scene()
+    shown = 20 - (SCROLL.lead_in.min - 0.5)  # in time for the first voice's line, not for the other
+    for number in (1, 2):
+        base = edit(base, "line", number, start=shown)
+    assert [m for m in messages(base, SCROLL, 5) if "line 1 is shown" in m]
+    early = edit(
+        edit(scene(), "line", 1, start=20 - SCROLL.lead_in.min),
+        "line",
+        2,
+        start=20 - SCROLL.lead_in.min,
+    )
+    assert messages(early, SCROLL, 5) == []
+
+
+def test_rule_4_an_entry_of_two_voices_has_up_to_the_cap_rows_and_one_voice_only_its_own() -> None:
+    """``rules_slots.rule_4_alignment`` counts the rows of a block by its voices."""
+    chain = [
+        sung_line(10, 12, "aa"),
+        second(11, 16, "cc"),
+        sung_line(13, 15, "bb"),
+        sung_line(40, 44, "dd"),
+    ]
+    base = scene_of(chain, SCROLL)  # three rows: one more than a line of the look has
+    assert [line.row for line in base.lines()[:3]] == [0, 1, 2]
+    assert messages(base, SCROLL, 4) == []
+    one_voice = edit(base, "line", 2, voice=1)
+    assert any("is row 3 of a line" in m for m in messages(one_voice, SCROLL, 4))
+
+
+def test_rule_17_lines_sung_at_once_must_be_in_one_entry() -> None:
+    """``rules_singers.rule_17_slots`` counts the entries sung at once in scroll mode."""
+    base = scene_of(
+        [sung_line(10, 14, "aa"), sung_line(20, 24, "cc"), sung_line(40, 44, "ff")], SCROLL
+    )
+    _, first, third = base.lines()[:3]  # the third is sung with the second, not with the first
+    both = edit(
+        base,
+        "line",
+        2,
+        spans=[
+            s.model_copy(update={"start": first.sing_start, "end": first.sing_end})
+            for s in third.spans
+        ],
+    )
+    assert any("not in one entry" in m for m in messages(both, SCROLL, 17))
+    assert messages(scene(), SCROLL, 17) == []

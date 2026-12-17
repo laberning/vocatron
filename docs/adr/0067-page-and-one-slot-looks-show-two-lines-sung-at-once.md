@@ -2,7 +2,7 @@
 id: ADR-0067
 status: accepted
 date: 2026-12-16
-superseded_by: null
+superseded_by: "ADR-0068 (in part: scroll mode shows lines sung at once in one entry)"
 ---
 
 # ADR-0067: Page and one-slot looks show two lines sung at once

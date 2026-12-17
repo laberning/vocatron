@@ -67,7 +67,7 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0051](0051-modules-stay-below-a-thousand-lines.md) | Modules stay below a thousand lines | accepted | 2026-11-10 |
 | [ADR-0052](0052-two-voices-sing-at-once.md) | Two voices can sing at once | accepted | 2026-11-10 |
 | [ADR-0053](0053-a-line-split-after-weak-first-words-is-reported.md) | A line split after weak first words is reported | accepted | 2026-11-12 |
-| [ADR-0054](0054-the-second-voice-takes-the-slot-below.md) | The second voice takes the slot below | accepted, in part superseded by ADR-0066 and ADR-0067 | 2026-11-12 |
+| [ADR-0054](0054-the-second-voice-takes-the-slot-below.md) | The second voice takes the slot below | accepted, in part superseded by ADR-0066, ADR-0067 and ADR-0068 | 2026-11-12 |
 | [ADR-0055](0055-the-start-screen-carries-the-wordmark.md) | The start screen carries the Vocatron wordmark | accepted | 2026-11-16 |
 | [ADR-0056](0056-the-cdg-start-screen-has-its-own-palette.md) | The CD+G start screen has its own palette | accepted | 2026-11-16 |
 | [ADR-0057](0057-the-end-and-break-screens-carry-the-mark.md) | The end and break screens carry the mark | accepted | 2026-11-16 |
@@ -80,4 +80,5 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0064](0064-an-install-script-for-linux-and-wsl.md) | An install script for Linux and WSL | accepted | 2026-12-15 |
 | [ADR-0065](0065-the-cdg-fit-keeps-the-step-with-the-fewest-late-lines.md) | The CD+G fit keeps the step with the fewest late lines | accepted | 2026-12-16 |
 | [ADR-0066](0066-a-wide-pair-turns-by-rows.md) | A wide pair turns by rows | accepted | 2026-12-16 |
-| [ADR-0067](0067-page-and-one-slot-looks-show-two-lines-sung-at-once.md) | Page and one-slot looks show two lines sung at once | accepted | 2026-12-16 |
+| [ADR-0067](0067-page-and-one-slot-looks-show-two-lines-sung-at-once.md) | Page and one-slot looks show two lines sung at once | accepted, in part superseded by ADR-0068 | 2026-12-16 |
+| [ADR-0068](0068-the-scrolling-look-shows-two-lines-sung-at-once-in-one-entry.md) | The scrolling look shows two lines sung at once in one entry | accepted | 2026-12-17 |

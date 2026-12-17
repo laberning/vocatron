@@ -407,29 +407,39 @@ def test_lines_that_only_touch_are_not_noted_as_sung_at_once() -> None:
     assert not [s for s in scene.shortfalls if s.kind == "overlap"]
 
 
-@pytest.mark.parametrize(("pairs", "said"), [(10, ""), (11, " and 2 more")])
-def test_the_note_names_at_most_twenty_lines(pairs: int, said: str) -> None:
-    phrases = [
-        line
-        for i in range(pairs)
-        for line in (sung(10 * i, 10 * i + 4, "aa"), second(10 * i + 2, 10 * i + 6, "bb"))
+def crowded_stretch(start: float) -> list[Phrase]:
+    """Four first-voice lines with a second-voice line over them: one row more than an entry."""
+    return [
+        *(sung(start + 2.5 * i, start + 2.5 * i + 2, "aa") for i in range(4)),
+        second(start + 1, start + 9, "bb"),
     ]
+
+
+@pytest.mark.parametrize(("stretches", "said"), [(4, ""), (5, " and 5 more")])
+def test_the_note_names_at_most_twenty_lines(stretches: int, said: str) -> None:
+    phrases = sorted(
+        (line for i in range(stretches) for line in crowded_stretch(20.0 * i)),
+        key=lambda line: line.start,
+    )
     scene = scene_of(phrases, look("lyric-scroll"))
     [note] = [s.message for s in scene.shortfalls if s.kind == "overlap"]
     listed = ", ".join(str(n) for n in range(1, 21))
     assert note == f"lines {listed}{said} sung at once are shown one after the other in this look"
 
 
-def test_scroll_shows_the_lines_one_after_the_other_and_says_so() -> None:
+def test_scroll_with_no_room_for_a_stretch_shows_it_one_after_the_other_and_says_so() -> None:
     profile = look("lyric-scroll")
-    phrases = [sung(10, 14, "aa bb"), sung(12, 16, "cc dd", voice=2, tint="2")]
-    scene = scene_of(phrases, profile)
+    phrases = [*crowded_stretch(10.0), sung(40, 44, "cc dd"), second(41, 45, "ee ff")]
+    scene = scene_of(sorted(phrases, key=lambda line: line.start), profile)
     notes = [s for s in scene.shortfalls if s.kind == "overlap"]
     assert [n.message for n in notes] == [
-        "lines 1, 2 sung at once are shown one after the other in this look"
-    ]
+        "lines 1, 2, 3, 4, 5 sung at once are shown one after the other in this look"
+    ]  # the pair after it has room and is not named
+    assert not [s for s in scene.shortfalls if s.kind == "block"]
     lines = scene.lines()
-    assert all(a.sing_end <= b.sing_start + 1e-9 for a, b in zip(lines, lines[1:], strict=False))
+    assert all(
+        a.sing_end <= b.sing_start + 1e-9 for a, b in zip(lines[:5], lines[1:5], strict=False)
+    )
 
 
 def test_the_look_with_places_for_both_says_nothing_about_overlaps() -> None:
@@ -468,18 +478,26 @@ def test_the_rules_hold_for_two_voices_in_every_look_that_stacks(
                 assert other.sing_end <= line.start + 0.01 or other.end <= line.start + 0.01
 
 
-@settings(max_examples=40, deadline=None)
+@settings(max_examples=60, deadline=None)
 @given(phrases=duet())
-def test_scroll_holds_its_rules_with_two_voices_and_shows_one_line_at_a_time(
+def test_scroll_holds_its_rules_with_two_voices_and_shows_lines_sung_at_once_in_one_entry(
     phrases: list[Phrase],
 ) -> None:
     scene = scene_of(phrases, look("lyric-scroll"))
     lines = scene.lines()
-    assert all(a.sing_end <= b.sing_start + 0.01 for a, b in zip(lines, lines[1:], strict=False))
+    for index, line in enumerate(lines):
+        for other in lines[index + 1 :]:
+            if other.sing_start < line.sing_end - 0.01 and line.sing_start < other.sing_end - 0.01:
+                assert (line.start, line.end, [k.time for k in line.path]) == (
+                    other.start,
+                    other.end,
+                    [k.time for k in other.path],
+                )
 
 
-@settings(max_examples=800, deadline=None)
-@given(phrases=duet(), name=st.sampled_from(sorted(BUILTIN_PROFILES)))
+@pytest.mark.parametrize("name", sorted(BUILTIN_PROFILES))  # one test a look: each in its time
+@settings(max_examples=80, deadline=None)
+@given(phrases=duet())
 def test_the_rules_hold_for_two_voices_in_every_look(phrases: list[Phrase], name: str) -> None:
     scene = scene_of(phrases, look(name))  # no look raises on lines sung at once
     for note in (s for s in scene.shortfalls if s.kind == "overlap"):
@@ -633,6 +651,12 @@ def test_the_rules_hold_near_a_pair_turned_by_rows_that_turns_line_by_line(
     phrases: list[Phrase],
 ) -> None:
     scene_of(phrases, STACK)  # random duets hardly ever have this shape (check_scene)
+
+
+@settings(max_examples=60, deadline=None)
+@given(phrases=near(LATE_ROW))
+def test_the_rules_hold_near_a_late_row_in_the_scrolling_look(phrases: list[Phrase]) -> None:
+    scene_of(phrases, look("lyric-scroll"))  # check_scene judges every rule
 
 
 def test_rule_10_lets_a_row_come_before_a_line_of_its_pair_sung_later_but_not_sooner() -> None:
@@ -826,3 +850,32 @@ def test_rule_23_asks_every_row_of_a_row_group_to_go_when_the_next_group_appears
     scene = scene_of(phrases, STACK)
     late = scene.lines()[row].end + 0.5  # one row of the group stays after the next group came
     assert messages(edit(scene, "line", row, end=late), STACK, 23)
+
+
+def column_height(rows: int, size: float, profile: Profile) -> float:
+    """The height of an entry of ``rows`` rows of the size, as the column draws it."""
+    return rows * (size + 2 * profile.padding(size) + 0.1 * size) - 0.1 * size
+
+
+@pytest.mark.parametrize("font", [0.04, 0.06, 0.08, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.24])
+def test_an_entry_is_shown_only_where_the_column_has_room_for_it_with_its_countdown(
+    font: float,
+) -> None:
+    """The room test of ``build._in_column`` (``_crowds``) is the geometry of the column."""
+    profile = look("lyric-scroll", {"font": {"size": font, "min_size": font}})
+    chain = [sung(10, 12, "aa"), second(11, 16, "bb"), sung(13, 15, "cc"), sung(40, 44, "dd")]
+    scene = scene_of(chain, profile)
+    view, safe = scene.scroll, scene.safe
+    assert view is not None
+    size = font * safe.h
+    height = column_height(3, size, profile)
+    room = (0.3 + 0.1) * size  # the band of a countdown and its gap
+    fits = (
+        view.current - height / 2 - room >= safe.y - 1e-3
+        and view.current + height / 2 <= safe.bottom + 1e-3
+    )
+    one_entry = scene.lines()[2].row == 2
+    noted = [s for s in scene.shortfalls if s.kind == "overlap"]
+    assert one_entry == fits
+    assert bool(noted) == (not fits)
+    assert not [s for s in scene.shortfalls if s.kind == "block" and one_entry]

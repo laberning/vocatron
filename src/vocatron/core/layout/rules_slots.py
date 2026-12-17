@@ -8,6 +8,8 @@ from vocatron.core.layout.rules_base import (
     is_later_row,
     need,
 )
+from vocatron.core.layout.rules_singers import block_of
+from vocatron.core.layout.together import MAX_ENTRY_ROWS
 from vocatron.core.profiles.model import Profile
 from vocatron.core.scene import (
     LineElement,
@@ -78,7 +80,8 @@ def rule_3_fit(scene: Scene, profile: Profile) -> None:
 def rule_4_alignment(scene: Scene, profile: Profile) -> None:
     """Lines are aligned as the profile says and stay in their slot; previews in their row.
 
-    In scroll mode there are no slots: a line stands at the current height (rule 21).
+    In scroll mode there are no slots: a line stands at the current height (rule 21). An entry of
+    two voices has up to ``MAX_ENTRY_ROWS`` rows (ADR-0068).
     """
     for preview in (e for e in scene.elements if isinstance(e, PreviewElement)):
         row = scene.preview_row
@@ -90,7 +93,11 @@ def rule_4_alignment(scene: Scene, profile: Profile) -> None:
     for index, line in enumerate(lines):
         if scene.scroll is None:
             need(line.box.inside(scene.slots[line.slot]), f"rule 4: line {index} leaves its slot")
-        need(line.row < profile.line_rows, f"rule 4: line {index} is row {line.row + 1} of a line")
+        most = profile.line_rows
+        mixed = len({x.voice for x in block_of(lines, index - line.row)}) > 1
+        if scene.scroll is not None and mixed:
+            most = MAX_ENTRY_ROWS  # an entry of lines sung at once (ADR-0068)
+        need(line.row < most, f"rule 4: line {index} is row {line.row + 1} of a line")
         if line.row:
             above = lines[index - 1]
             need(

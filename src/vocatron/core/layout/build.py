@@ -42,7 +42,6 @@ from vocatron.core.layout.phrases import (
     is_ensemble,
     marks_of,
     numbers_in,
-    one_after_another,
     shifted,
 )
 from vocatron.core.layout.place import (
@@ -67,8 +66,10 @@ from vocatron.core.layout.together import (
     in_stretches,
     one_after_another_in,
     one_slot_pairs,
+    overlap_note,
     page_loose,
     page_rows,
+    scroll_entries,
 )
 from vocatron.core.lyrics.document import ALL, SingerInfo
 from vocatron.core.measure import TextMeasurer
@@ -98,7 +99,6 @@ from vocatron.core.scene import (
 from vocatron.core.wordmark import AMBER, TEXT_COLOUR
 
 PAIR = 2  # singers who are "both"; more are "all"
-MAX_LISTED = 20  # line numbers the note of lines sung at once names
 MIN_END_SCREEN = 0.5  # seconds an end screen must have to be worth showing
 MIN_TRANSITION = 0.05  # seconds; a shorter fade or slide is not worth an event and is left out
 SCROLL_BLOCK = "the line being sung and its countdown do not fit the safe area at scroll.current"
@@ -621,6 +621,22 @@ def _column(plan: Plan, heights: list[float], ctx: Context) -> Column:
     )
 
 
+def _crowds(top: float, height: float, room: float, ctx: Context) -> bool:
+    """Tell whether an entry at ``top`` with ``room`` for a countdown above leaves the safe area."""
+    return top - room < ctx.safe.y - FIT_SLACK or top + height > ctx.safe.bottom + FIT_SLACK
+
+
+def _entry_height(item: Fitted, ctx: Context) -> float:
+    """Return the height of the rows of an entry of the column."""
+    return len(item.parts) * _row_pitch(item, ctx)[1] - ROW_GAP * ctx.size
+
+
+def _in_column(item: Fitted, ctx: Context) -> bool:
+    """Tell whether an entry fits the safe area at the current height, with its countdown."""
+    height = _entry_height(item, ctx)
+    return not _crowds(scroll_view(ctx).current - height / 2, height, _countdown_room(ctx), ctx)
+
+
 def _scroll_block(
     item: Fitted, path: list[Keyframe], top: float, ctx: Context, leaves: bool
 ) -> list[LineElement]:
@@ -669,7 +685,7 @@ def scroll_lines(
     profile, size = ctx.profile, ctx.size
     view = scroll_view(ctx)
     plan = plan_stops(times, profile, ctx.song.bpm, first_show, title_end)
-    heights = [len(item.parts) * _row_pitch(item, ctx)[1] - ROW_GAP * size for item in fitted]
+    heights = [_entry_height(item, ctx) for item in fitted]
     column = _column(plan, heights, ctx)
     centres, steps = column.centres(), column.steps()
     window = View(view.current, ctx.safe.y, ctx.safe.bottom, view.before, view.after)
@@ -684,11 +700,7 @@ def scroll_lines(
             _scroll_block(item, path, top, ctx, run[1] == part.last and part.leave is not None)
         )
         room = _countdown_room(ctx) * (index in plan.countdowns)
-        crowded = (
-            crowded
-            or top - room < ctx.safe.y - FIT_SLACK
-            or top + heights[index] > ctx.safe.bottom + FIT_SLACK
-        )
+        crowded = crowded or _crowds(top, heights[index], room, ctx)
     others: list[CardElement | ProgressElement | TimerElement | CountdownElement] = []
     band_h = COUNTDOWN_HEIGHT * size
     for index, found in plan.countdowns.items():
@@ -721,11 +733,11 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
         phrases: The lines with their syllable times, ordered by start. Lines of one voice must not
             overlap in time (the alignment finds one path through the words); lines of the two
             voices may: the looks with room show them side by side, first voice above (ADR-0054;
-            pages, ADR-0067: on one page; a slot of two rows: in its two rows). Lines that have no
-            room, and all of them in scroll mode, are shown one after the other
-            (``one_after_another``) and noted in the shortfalls. Lines are never merged. The
-            scene shifts them later by ``Scene.lead`` seconds where the profile's ``intro``
-            asks (ADR-0020), so every time in the scene includes the silent intro.
+            pages, ADR-0067: on one page; a slot of two rows: in its two rows; the scrolling
+            look, ADR-0068: in one entry of the column). Lines that have no room are shown one
+            after the other (``one_after_another``) and noted in the shortfalls. Lines are never
+            merged. The scene shifts them later by ``Scene.lead`` seconds where the profile's
+            ``intro`` asks (ADR-0020), so every time in the scene includes the silent intro.
         song: Title, artist, length and the singers' names and colours.
         profile: The style profile.
         frame: Width and height of the frame in pixels.
@@ -739,7 +751,6 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
         The scene: every element with its place and time, and what could not be done as the
         profile asks.
     """
-    phrases, note = _scroll_once(phrases, profile)
     lead = intro_lead(
         min((p.start for p in phrases), default=0.0), is_ensemble(marks_of(phrases)), profile
     )
@@ -771,8 +782,7 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
     if not scrolling:
         slots, band, row = slot_rects(profile, safe, size, pad)
     rects = [*slots, *([row] if row else [])]
-    fitted, together_note = _fit_together(phrases, ctx)
-    note += together_note
+    fitted, note = _fit_together(phrases, ctx)
     shortfalls = (
         [] if scrolling or fits_safe_area(rects, band, safe) else [_block_shortfall(profile)]
     ) + note
@@ -854,32 +864,6 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
     )
 
 
-def _overlap_note(numbers: Sequence[int]) -> list[Shortfall]:
-    """Note the lines of the two voices sung at once that a look shows one after the other.
-
-    Args:
-        numbers: The indexes of those lines in sung order, counted from 0.
-
-    Returns:
-        One shortfall naming the lines (counted from 1), none when there are none.
-    """
-    if not numbers:
-        return []
-    shown = ", ".join(str(number + 1) for number in numbers[:MAX_LISTED])
-    more = f" and {len(numbers) - MAX_LISTED} more" if len(numbers) > MAX_LISTED else ""
-    message = f"lines {shown}{more} sung at once are shown one after the other in this look"
-    return [Shortfall(kind="overlap", message=message)]
-
-
-def _scroll_once(
-    phrases: Sequence[Phrase], profile: Profile
-) -> tuple[list[Phrase], list[Shortfall]]:
-    """Show the lines sung at once one after the other in the scrolling look, and note it."""
-    if profile.mode != "scroll":
-        return list(phrases), []
-    return one_after_another(phrases), _overlap_note(in_stretches(phrases, range(len(phrases))))
-
-
 def _fit_together(phrases: Sequence[Phrase], ctx: Context) -> tuple[list[Fitted], list[Shortfall]]:
     """Fit the lines; those sung at once that the look has no room for follow one another.
 
@@ -889,7 +873,7 @@ def _fit_together(phrases: Sequence[Phrase], ctx: Context) -> tuple[list[Fitted]
     fitting = _fit_all(phrases, ctx)
     if not fitting.loose:
         return fitting.lines, []
-    note = _overlap_note(in_stretches(phrases, fitting.loose))
+    note = overlap_note(in_stretches(phrases, fitting.loose))
     squeezed = one_after_another_in(phrases, fitting.loose)
     return _fit_all(squeezed, ctx).lines, note
 
@@ -920,7 +904,20 @@ def _fit_all(phrases: Sequence[Phrase], ctx: Context) -> Fitting:
     profile, measurer, safe = ctx.profile, ctx.measurer, ctx.safe
     limit = safe.w - 2 * profile.padding(ctx.size)
     min_size = profile.font.min_size * safe.h
-    pairs, seconds, loose = one_slot_pairs(phrases, profile, measurer, ctx.size, min_size, limit)
+    if profile.mode != "scroll":
+        pairs, seconds, loose = one_slot_pairs(
+            phrases, profile, measurer, ctx.size, min_size, limit
+        )
+    else:
+        pairs, seconds, loose = scroll_entries(
+            phrases,
+            profile,
+            measurer,
+            ctx.size,
+            min_size,
+            limit,
+            has_room=lambda item: _in_column(item, ctx),
+        )
     owned: list[tuple[int, Fitted]] = []
     for index, phrase in enumerate(phrases):
         if index in seconds:

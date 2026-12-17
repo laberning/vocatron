@@ -28,8 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   voice's line stands below the first voice's, and in `one-line-preview` the two lines share the
   slot's two rows at one size. Only lines that have no room (a stretch longer than a page; in
   `one-line-preview` a line that needs two rows) follow one another, and the song log names just
-  those; the rest of the song keeps its pairs. `lyric-scroll` still shows such lines one after the
-  other.
+  those; the rest of the song keeps its pairs.
+- `lyric-scroll` shows two lines sung at once as one entry of the column, the first voice's line on
+  top, at the place of the line being sung: the entry stands still from the earlier start until
+  both are sung, each line lights up at its own times, and then the column glides on with both. A
+  second-voice line over two first-voice lines is one entry too, up to four rows. Only a stretch
+  that does not fit is shown one after the other, and the song log names just it. Songs with one
+  voice are unchanged.
 - In `four-line-stack`, two long lines sung at once by two voices turn row by row, so a long duet
   passage appears as early as a single line does: the first row of each line stands together in
   one block, the second rows in the next, and no group takes both blocks; a row sung before the

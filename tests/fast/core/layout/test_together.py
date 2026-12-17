@@ -10,13 +10,16 @@ from fakes.phrases import line as sung
 from fakes.rule_breaks import edit, hits
 from vocatron.core.layout.fit import SHRINK_MARGIN, Fitted, fit_pair
 from vocatron.core.layout.pages import crowded, cut_pages, page_pairs, place_pages
-from vocatron.core.layout.phrases import Phrase
+from vocatron.core.layout.phrases import Phrase, one_after_another
 from vocatron.core.layout.place import Placement, Times
 from vocatron.core.layout.together import (
+    MAX_ENTRY_ROWS,
     in_stretches,
     one_after_another_in,
     one_slot_pairs,
+    overlap_note,
     page_rows,
+    scroll_entries,
     stretches,
 )
 from vocatron.core.lyrics.document import Voice
@@ -417,7 +420,9 @@ def looks(name: str, turn: str, slots: int | None) -> Profile:
 @settings(max_examples=120, deadline=None)
 @given(
     phrases=duet(),
-    name=st.sampled_from(["blue-page", "full-page", "tall-page", "one-line-preview"]),
+    name=st.sampled_from(
+        ["blue-page", "full-page", "tall-page", "one-line-preview", "lyric-scroll"]
+    ),
     turn=st.sampled_from(["page", "line"]),
     slots=st.sampled_from([None, 2, 3, 4, 6]),
 )
@@ -493,3 +498,115 @@ def test_a_line_that_shrinks_exactly_to_the_minimum_size_still_fits() -> None:
     exactly = 10.0 * 40.0 / 70.0 * SHRINK_MARGIN
     assert fit_pair(narrow, wide, MEASURER, 10.0, exactly, 40.0) is not None
     assert fit_pair(narrow, wide, MEASURER, 10.0, exactly + 1e-9, 40.0) is None
+
+
+# ---------------------------------------------------------------- the scrolling column (ADR-0068)
+
+SCROLL = look("lyric-scroll")
+
+
+def entries(
+    phrases: list[Phrase], profile: Profile = SCROLL, room: bool = True
+) -> tuple[dict[int, Fitted], set[int], set[int]]:
+    return scroll_entries(phrases, profile, MEASURER, 10.0, 5.0, 200.0, has_room=lambda _: room)
+
+
+def test_two_lines_sung_at_once_are_one_entry_first_voice_on_top() -> None:
+    top, bottom = sung(12, 16, "cc dd"), second(10, 14, "aa bb")
+    found, members, loose = entries([bottom, top, sung(30, 34, "ee")])
+    assert list(found) == [0] and members == {1} and loose == set()
+    assert found[0].parts == (top, bottom)  # the second voice starts first, the first stays on top
+    assert (found[0].start, found[0].end) == (10, 16)
+
+
+def test_a_second_voice_line_over_two_first_voice_lines_is_one_entry_of_all_three() -> None:
+    one, two, over = sung(10, 12, "aa"), sung(13, 15, "bb"), second(11, 16, "cc")
+    found, members, loose = entries([one, over, two])
+    assert found[0].parts == (one, two, over)
+    assert members == {1, 2} and loose == set()
+
+
+def test_an_entry_holds_at_most_the_rows_of_the_cap_and_a_larger_stretch_is_loose() -> None:
+    firsts = [sung(10 + 3 * i, 12 + 3 * i, "aa") for i in range(MAX_ENTRY_ROWS)]
+    over = second(11, 10 + 3 * MAX_ENTRY_ROWS, "bb")
+    phrases = sorted([*firsts, over], key=lambda line: line.start)
+    found, members, loose = entries(phrases)
+    assert (found, members) == ({}, set()) and loose == set(range(len(phrases)))
+    found, _, loose = entries(sorted([*firsts[:-1], over], key=lambda line: line.start))
+    assert len(found[0].parts) == MAX_ENTRY_ROWS and loose == set()
+
+
+def test_a_wrapped_line_counts_its_rows_for_the_cap() -> None:
+    wide = " ".join(["aaaa"] * 12)  # two rows at 200 pixels, shrunk not below the minimum
+    profile = SCROLL  # two rows a line
+    found, _, loose = entries([sung(10, 14, wide), second(11, 15, wide)], profile)
+    assert len(found[0].parts) == MAX_ENTRY_ROWS and loose == set()
+    found, _, loose = entries(
+        [sung(10, 14, wide), second(11, 16, wide), sung(14.5, 17, wide)], profile
+    )
+    assert found == {} and loose == {0, 1, 2}  # six rows
+
+
+def test_a_stretch_the_column_has_no_room_for_is_loose_and_the_rest_keeps_its_entries() -> None:
+    phrases = [sung(10, 14, "aa"), second(12, 16, "bb"), sung(30, 34, "cc"), second(31, 35, "dd")]
+    found, members, loose = entries(phrases, room=False)
+    assert (found, members) == ({}, set()) and loose == {0, 1, 2, 3}
+    rooms = iter([True, False])
+    found, members, loose = scroll_entries(
+        phrases, SCROLL, MEASURER, 10.0, 5.0, 200.0, has_room=lambda _: next(rooms)
+    )
+    assert list(found) == [0] and members == {1} and loose == {2, 3}
+
+
+def test_a_stretch_of_one_voice_only_is_loose() -> None:
+    found, members, loose = entries([sung(10, 14, "aa"), sung(13.9, 16, "bb")])
+    assert (found, members) == ({}, set()) and loose == {0, 1}
+
+
+def test_a_line_that_would_be_split_has_no_room_in_an_entry() -> None:
+    wide = " ".join(["aaaa"] * 40)  # more than two rows at the smallest size
+    found, _, loose = entries([sung(10, 14, wide), second(12, 16, "bb")])
+    assert found == {} and loose == {0, 1}
+
+
+def test_a_look_that_does_not_scroll_has_no_entries() -> None:
+    assert entries([sung(10, 14, "aa"), second(12, 16, "bb")], look("blue-page")) == (
+        {},
+        set(),
+        set(),
+    )
+
+
+@settings(max_examples=150, deadline=None)
+@given(phrases=duet())
+def test_squeezing_the_stretches_one_by_one_is_squeezing_the_whole_song(
+    phrases: list[Phrase],
+) -> None:
+    assert one_after_another_in(phrases, range(len(phrases))) == one_after_another(phrases)
+
+
+def test_the_entries_of_a_scroll_are_fitted_with_the_pop_of_the_look() -> None:
+    lines = [sung(10, 14, "aaaaa"), second(12, 16, "bbbbb")]
+    one_row = look("lyric-scroll", {"line_rows": 1})
+    popping = one_row.model_copy(update={"pop": Pop(scale=1.15, time=1.0)})
+    plain, _, _ = scroll_entries(lines, one_row, MEASURER, 10.0, 5.0, 25.5, has_room=lambda _: True)
+    popped, _, _ = scroll_entries(
+        lines, popping, MEASURER, 10.0, 5.0, 25.5, has_room=lambda _: True
+    )
+    assert plain[0].size == 10.0 and popped[0].size < 10.0
+
+
+@pytest.mark.parametrize(("count", "said"), [(0, None), (20, ""), (21, " and 1 more")])
+def test_the_overlap_note_names_at_most_twenty_lines_counted_from_one(
+    count: int, said: str | None
+) -> None:
+    found = overlap_note(list(range(count)))
+    if said is None:
+        assert found == []
+        return
+    [note] = found
+    listed = ", ".join(str(n) for n in range(1, 21))
+    assert (note.kind, note.message) == (
+        "overlap",
+        f"lines {listed}{said} sung at once are shown one after the other in this look",
+    )

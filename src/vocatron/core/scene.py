@@ -258,9 +258,11 @@ class LineElement(Moving):
             2, whoever ``singers`` names (ADR-0054).
         slot: The slot it is in, counted from the top; 0 in scroll mode, which has no slots.
         page: The index of the page it belongs to in page mode, ``None`` in line mode.
-        row: Which row of its lyric line this is: 0 for the first (or only) row, 1 for the
-            second row of a line wrapped onto two rows. The rows share their times and either
-            one slot or, with ``page.slot_per_row``, neighbouring slots.
+        row: Which row of its block this is, counted from 0. A block is a lyric line (one row, or
+            two when it is wrapped), or lines sung at once shown together (ADR-0067, ADR-0068):
+            two rows of a slot, or up to four rows of an entry of the scrolling column. The rows
+            of a block share their appearance and going, and either one slot or, with
+            ``page.slot_per_row``, neighbouring slots.
         part: Which of the lines a lyric line too wide for its rows was split into this is: 0
             for the first (or a line that was not split), 1 for the next, and so on. In line mode
             the parts of a line take neighbouring slots, top to bottom, where the slots allow.

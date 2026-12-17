@@ -382,12 +382,12 @@ Choices the rules leave open:
   time of the earlier one, half each, so the lines after them are never pushed back) and leaves
   the two voices overlapping. `LineElement.voice` (`layout.json` v12) holds the voice and
   `LineElement.colours` the tint. Looks that stack two lines (below), page mode and a single slot
-  of two rows (ADR-0067, below) keep them where there is room. Scroll mode gets
-  `one_after_another` over all lines in `layout`; in the other looks the stretches that have no
-  room (`together.stretches`: chains of overlapping lines; found by `_fit_all` as `Fitting.loose`)
-  get `together.one_after_another_in`, which squeezes those stretches and the lines they push
-  into. Both add the shortfall `overlap` naming the lines, which the layout stage logs ("lines 3,
-  4 sung at once are shown one after the other in this look"). ASS switches the colours
+  of two rows (ADR-0067, below) and the scrolling column (ADR-0068, below) keep them where there
+  is room. The stretches that have no room (`together.stretches`: chains of overlapping lines;
+  found by `_fit_all` as `Fitting.loose`) get `together.one_after_another_in`, which squeezes those
+  stretches and the lines they push into; `together.overlap_note` adds the shortfall `overlap`
+  naming the lines, which the layout stage logs ("lines 3, 4 sung at once are shown one after the
+  other in this look"). ASS switches the colours
   (`\1c\2c\3c`) in the block of the first syllable of a turn, and the enhanced LRC writes a mark
   where the singers change.
 - **Two lines sung at once** (line mode with at least two slots, with or without blocks, ADR-0054):
@@ -457,6 +457,18 @@ Choices the rules leave open:
   `rules_base.line_starts` is when a block starts (its earliest row), rule 4 lets rows of two
   voices be sung together, and rule 17 counts slots (two lines of one slot sung at once must be of
   different voices and rows).
+- **Two lines sung at once in the scrolling column** (`lyric-scroll`, ADR-0068):
+  `together.scroll_entries` finds the stretches with both voices and fits each with
+  `fit.fit_group`: every line as `fit` does (wrapped onto at most `line_rows` rows, never split),
+  all rows at the smallest of the sizes, the first voice's rows on top in sung order, then the
+  second voice's. The entry is one `Fitted` with up to `together.MAX_ENTRY_ROWS` rows and has to
+  fit the column (`build._in_column`: the entry centred at `scroll.current` with the band of a
+  countdown above, the test `scroll_lines` uses for its `block` shortfall); otherwise, or with one
+  voice only, the stretch is loose. `plan_stops` makes one stop per `Fitted` from its earliest
+  start to its latest end, so the entry stands still until both lines are sung and the rows glide
+  on one path. Rules 5 and 21 count the start of an entry as `rules_base.line_starts` (its earliest
+  row), rule 4 allows `MAX_ENTRY_ROWS` rows in an entry of two voices, and rule 17 asks that lines
+  sung at once are in one entry (`layout.json` v18 only describes `LineElement.row` anew).
 `RenderStage` writes the enhanced LRC with `syllables.voices` (`lrc.enhanced_lrc`: `{&}` before a
 second-voice line, the lines in time order).
 

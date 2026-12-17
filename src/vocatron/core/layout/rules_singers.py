@@ -70,12 +70,18 @@ def rule_17_slots(scene: Scene, profile: Profile) -> None:
 
     Lines of the two voices that share a slot, one on each of its rows, count as one (a look with
     one slot of two rows, ADR-0067); two lines of a slot sung at once are never of one voice or in
-    one row. In scroll mode one line is sung at a time: the column has one current place.
+    one row. In scroll mode the column has one current place: lines sung at once are in one entry
+    (ADR-0068).
     """
     lines = scene.lines()
     most = 1 if scene.scroll is not None else profile.slots  # the column has one current line
     for line in lines:
-        singing = [x for x in lines if x.sing_start < line.sing_start + EPS < x.sing_end]
+        at = line.sing_start + EPS
+        if scene.scroll is not None:  # the entries that hold the lines being sung
+            heads = {i - x.row for i, x in enumerate(lines) if x.sing_start < at < x.sing_end}
+            need(len(heads) <= most, "rule 17: lines sung at once are not in one entry")
+            continue
+        singing = [x for x in lines if x.sing_start < at < x.sing_end]
         shared = sum(
             1
             for index, x in enumerate(singing)

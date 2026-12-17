@@ -143,8 +143,9 @@ def _rule_5_scroll(scene: Scene, profile: Profile) -> None:
     """
     short = {s.line for s in scene.shortfalls if s.kind == "lead-in"}
     lines = scene.lines()
+    starts = line_starts(lines)  # an entry of lines sung at once is due as its earliest starts
     for index, line in enumerate(lines):
-        shown = line.sing_start - line.start
+        shown = starts[index] - line.start
         if is_later_row(lines, index):
             continue
         if index == 0:

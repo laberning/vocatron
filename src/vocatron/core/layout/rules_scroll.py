@@ -7,6 +7,7 @@ from vocatron.core.layout.rules_base import (
     TOLERANCE,
     is_later_row,
     line_ends,
+    line_starts,
     need,
 )
 from vocatron.core.layout.rules_singers import block_of, vertical_inside
@@ -56,15 +57,17 @@ def _rule_21_rows(lines: Sequence[LineElement], index: int) -> None:
     )
 
 
-def _rule_21_still(lines: Sequence[LineElement], index: int, view: ScrollView, end: float) -> None:
+def _rule_21_still(
+    lines: Sequence[LineElement], index: int, view: ScrollView, times: tuple[float, float]
+) -> None:
     """The line being sung stands still at its place, with its block centred on ``current``.
 
     It may only glide out during its last ``min_glide`` seconds (ADR-0036), never in before. A
-    line wrapped onto rows glides as one: each row counts by the singing of the whole line, from
-    its first row's first syllable to ``end``, its last row's last syllable.
+    line wrapped onto rows, or an entry of lines sung at once (ADR-0068), glides as one: each row
+    counts by the singing of the whole block, from its earliest syllable to ``end``, its latest.
     """
     line = lines[index]
-    first = lines[index - line.row].sing_start
+    first, end = times
     start = max(end - view.min_glide, first) - TOLERANCE
     for before, after in zip(line.path, line.path[1:], strict=False):
         if abs(before.y - after.y) > EPS:
@@ -87,13 +90,14 @@ def _rule_21_calm(lines: Sequence[LineElement], min_glide: float) -> None:
     The first glide (into the first line), a glide that starts at the end of the glide before
     (the stop between them was too short) and a glide out of a line that is sung for less than
     ``min_glide``, which starts with its first syllable, may be shorter (ADR-0036). A line wrapped
-    onto rows counts as a whole, from its first row's first syllable to its last row's last.
+    onto rows, or an entry of lines sung at once, counts as a whole, from its earliest syllable
+    to its latest.
     """
-    ends = line_ends(lines)
+    ends, starts = line_ends(lines), line_starts(lines)
     brief = [
-        x.sing_start
-        for i, x in enumerate(lines)
-        if not is_later_row(lines, i) and ends[i] - x.sing_start <= min_glide + TOLERANCE
+        starts[i]
+        for i in range(len(lines))
+        if not is_later_row(lines, i) and ends[i] - starts[i] <= min_glide + TOLERANCE
     ]
     glides = sorted(
         {
@@ -203,13 +207,13 @@ def rule_21_scroll_path(scene: Scene, profile: Profile) -> None:
     need(view is not None, "rule 21: a scroll look without the measures of its column")
     assert view is not None  # told above
     reported = any(s.kind == "block" for s in scene.shortfalls)
-    ends = line_ends(lines)
+    ends, starts = line_ends(lines), line_starts(lines)
     for index, line in enumerate(lines):
         _rule_21_path(line, f"line {index}", view.glide)
         if is_later_row(lines, index):
             _rule_21_rows(lines, index)
         if not reported:
-            _rule_21_still(lines, index, view, ends[index])
+            _rule_21_still(lines, index, view, (starts[index], ends[index]))
             _rule_21_safe(line, f"line {index}", scene.safe)
     breaks = scene.cards("break")
     _rule_21_parts(lines, breaks)

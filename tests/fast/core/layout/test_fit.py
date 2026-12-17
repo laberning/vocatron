@@ -3,8 +3,9 @@
 import pytest
 
 from fakes.measure import FixedMeasurer
-from vocatron.core.layout.fit import SHRINK_MARGIN, Fitted, fit, wrap_words
+from vocatron.core.layout.fit import SHRINK_MARGIN, Fitted, fit, fit_group, wrap_words
 from vocatron.core.layout.phrases import Phrase, Piece, Turn
+from vocatron.core.profiles.model import Pop
 
 MEASURER = FixedMeasurer()  # every character is half the font size wide
 SIZE = 10.0  # so a character is 5 pixels
@@ -202,3 +203,38 @@ def test_one_word_or_nothing_is_not_wrapped() -> None:
     assert wrap_words("Supercalifragilistic", MEASURER, SIZE) is None
     assert wrap_words("   ", MEASURER, SIZE) is None
     assert wrap_words("", MEASURER, SIZE) is None
+
+
+def test_a_group_is_one_block_of_the_rows_of_all_its_lines_at_the_smallest_size() -> None:
+    narrow, wide = line("aa", "bb"), line("aaaaa", "bbbbb", "ccc", "ddd")
+    block = fit_group([narrow, wide], MEASURER, SIZE, 5.0, 70.0, rows=2)
+    assert block is not None
+    assert block.phrase == narrow
+    assert [row.text for row in block.parts] == ["aa bb", "aaaaa bbbbb", "ccc ddd"]
+    assert block.size == SIZE
+    shrunk = fit_group(
+        [narrow, line("aaaaa", "bbbbb", "ccccc", "ddddd")], MEASURER, SIZE, 5.0, 40.0, 2
+    )
+    assert shrunk is not None
+    assert shrunk.size == pytest.approx(SIZE * 40.0 / 55.0 * SHRINK_MARGIN)  # the wider row sets it
+    assert not shrunk.too_wide
+
+
+def test_a_group_is_none_when_a_line_has_to_be_split_into_lines() -> None:
+    assert (
+        fit_group([line("aa"), line("aaaaa", "bbbbb", "ccc", "ddd")], MEASURER, SIZE, 5.0, 30.0)
+        is None
+    )
+
+
+def test_a_group_with_a_line_wider_than_the_safe_area_is_too_wide() -> None:
+    block = fit_group([line("aa"), line("a" * 40)], MEASURER, SIZE, 9.0, 30.0)
+    assert block is not None and block.too_wide
+
+
+def test_a_group_leaves_room_for_the_popping_word() -> None:
+    lines = [line("aaaaa"), line("bbbbb")]  # 25 pixels wide at size 10
+    plain = fit_group(lines, MEASURER, SIZE, 5.0, 25.5, 1)
+    assert plain is not None and plain.size == SIZE
+    popped = fit_group(lines, MEASURER, SIZE, 5.0, 25.5, 1, pop=Pop(scale=1.15, time=1.0))
+    assert popped is not None and popped.size < SIZE

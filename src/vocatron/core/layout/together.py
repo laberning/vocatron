@@ -1,16 +1,19 @@
-"""Together: the lines sung at once that a look cannot show side by side (ADR-0067)."""
+"""Together: the lines sung at once that a look cannot show side by side (ADR-0067, ADR-0068)."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from itertools import pairwise
 
-from vocatron.core.layout.fit import Fitted, fit_pair
+from vocatron.core.layout.fit import Fitted, fit_group, fit_pair
 from vocatron.core.layout.pages import crowded, page_pairs
 from vocatron.core.layout.phrases import Phrase, one_after_another
 from vocatron.core.layout.place import PAIR_SLOTS, Times, gaps
 from vocatron.core.lyrics.document import FIRST_VOICE, SECOND_VOICE
 from vocatron.core.measure import TextMeasurer
 from vocatron.core.profiles.model import Profile
-from vocatron.core.scene import rounded
+from vocatron.core.scene import Shortfall, rounded
+
+MAX_LISTED = 20  # line numbers the note of lines sung at once names
+MAX_ENTRY_ROWS = 4  # the most rows of one column entry of lines sung at once (ADR-0068)
 
 
 def stretches(phrases: Sequence[Phrase]) -> list[range]:
@@ -60,6 +63,23 @@ def one_after_another_in(phrases: Sequence[Phrase], chosen: Iterable[int]) -> li
                 stop += 1
                 found[group.start : stop] = one_after_another(found[group.start : stop])
     return found
+
+
+def overlap_note(numbers: Sequence[int]) -> list[Shortfall]:
+    """Note the lines of the two voices sung at once that a look shows one after the other.
+
+    Args:
+        numbers: The indexes of those lines in sung order, counted from 0.
+
+    Returns:
+        One shortfall naming the lines (counted from 1), none when there are none.
+    """
+    if not numbers:
+        return []
+    shown = ", ".join(str(number + 1) for number in numbers[:MAX_LISTED])
+    more = f" and {len(numbers) - MAX_LISTED} more" if len(numbers) > MAX_LISTED else ""
+    message = f"lines {shown}{more} sung at once are shown one after the other in this look"
+    return [Shortfall(kind="overlap", message=message)]
 
 
 def page_rows(fitted: Sequence[Fitted], profile: Profile) -> list[int]:
@@ -128,3 +148,54 @@ def one_slot_pairs(  # the look, how to measure and the size window of the slot
             pairs[group.start] = joined
             seconds.add(group.stop - 1)
     return pairs, seconds, loose
+
+
+def scroll_entries(  # noqa: PLR0913  # the look, how to measure, the size window; the room test
+    phrases: Sequence[Phrase],
+    profile: Profile,
+    measurer: TextMeasurer,
+    size: float,
+    min_size: float,
+    limit: float,
+    *,
+    has_room: Callable[[Fitted], bool],
+) -> tuple[dict[int, Fitted], set[int], set[int]]:
+    """Find the lines sung at once that one entry of the scrolling column holds (ADR-0068).
+
+    A stretch with both voices is one entry: the rows of the first voice's lines on top in sung
+    order, then those of the second voice, all at one size (``fit_group``). It holds at most
+    ``MAX_ENTRY_ROWS`` rows and only if ``has_room`` says it fits the column.
+
+    Args:
+        phrases: The lines ordered by their start.
+        profile: The look.
+        measurer: Measures the text.
+        size: The font size.
+        min_size: The smallest font size.
+        limit: The widest a row may be.
+        has_room: Tells whether an entry fits the column around its current height.
+
+    Returns:
+        The entries by the index of their first line, the indexes of their other lines, and the
+        indexes of the lines of the stretches that have no room (or that have one voice only).
+        Nothing for a look that is not a scroll.
+    """
+    if profile.mode != "scroll":
+        return {}, set(), set()
+    entries: dict[int, Fitted] = {}
+    members: set[int] = set()
+    loose: set[int] = set()
+    for group in stretches(phrases):
+        lines = [phrases[i] for i in group]
+        joined = None
+        if {line.voice for line in lines} == {FIRST_VOICE, SECOND_VOICE}:
+            ordered = sorted(lines, key=lambda line: line.voice)  # stable: sung order in a voice
+            joined = fit_group(
+                ordered, measurer, size, min_size, limit, profile.line_rows, pop=profile.pop
+            )
+        if joined is None or len(joined.parts) > MAX_ENTRY_ROWS or not has_room(joined):
+            loose.update(group)
+        else:
+            entries[group.start] = joined
+            members.update(group[1:])
+    return entries, members, loose

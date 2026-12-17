@@ -192,7 +192,10 @@ class LayoutStage(TypedStage[LayoutSettings]):
     # 35: lines sung at once are shown together in the page looks and the look with one slot
     # (ADR-0067): in a page the second voice stands below the first, in a slot of two rows the two
     # lines share its rows; only stretches that have no room follow one another
-    version = 35
+    # 36: in a scroll look lines sung at once are one entry of the column, the first voice on top,
+    # standing still until both are sung (ADR-0068, layout.json v18); only stretches that have no
+    # room follow one another
+    version = 36
     inputs = ("syllables.json", "lyrics.json", "song.json", TEMPO_FILE)
     output = LAYOUT_FILE
     extra_outputs = (ASS_FILE,)

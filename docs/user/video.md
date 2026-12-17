@@ -79,7 +79,7 @@ the next line of the first voice takes the next free place. A line is never
 replaced while it is being sung. A second-voice line without a singer mark at its start is drawn in
 the colour of singer 2. The looks with several lines (`four-line-stack`, `two-line-turns`,
 `three-line`, `neon` and `lyric-video`) do this, and so do the page looks (`blue-page`,
-`full-page`, `tall-page`) and `one-line-preview`:
+`full-page`, `tall-page`), `one-line-preview` and `lyric-scroll`:
 
 - In a page look the second voice's line stands on the same page, in the slot below the first
   voice's line, also when it starts first; the page, or the line when pages turn line by line,
@@ -88,13 +88,16 @@ the colour of singer 2. The looks with several lines (`four-line-stack`, `two-li
   second voice's in the bottom row, both at one size that is not smaller than the look's smallest
   size. The preview below shows the line after the pair. This needs both lines to fit one row at
   that size.
+- In `lyric-scroll` the two lines are one entry of the column, the first voice's line on top, at
+  the place of the line being sung. The entry stands still from the earliest start of either line
+  until both are sung, each line lights up at its own times, and then the column glides on with
+  both. A second-voice line sung over two first-voice lines is one entry of all three; an entry
+  holds at most four rows and has to fit the screen around that place with its countdown.
 - Where there is no room (more lines sung at once than a page has rows; in `one-line-preview` a
-  line that needs two rows, or a second-voice line sung over two first-voice lines), only those
+  line that needs two rows, or a second-voice line sung over two first-voice lines; in
+  `lyric-scroll` more than four rows, or an entry that does not fit the screen), only those
   lines are shown one after the other, each until the next one starts, and the layout notes them
   in the log of the song. The rest of the song keeps its pairs.
-
-`lyric-scroll` has no place for two lines at once yet, and shows all such lines one after the
-other, each until the next one starts; the layout notes it in the log of the song.
 
 In the page looks the whole page goes at once, then the next page comes: it appears when the page
 before has been sung and the hold is over, but not later than the target lead-in before its first
