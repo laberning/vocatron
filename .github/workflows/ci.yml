@@ -45,7 +45,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - run: choco install ffmpeg --no-progress -y  # some fast tests decode with the real ffmpeg
       - run: uv sync --locked --extra cpu
-      - run: uv run --locked --extra cpu pytest tests/fast -n auto --maxprocesses=4 -p no:cacheprovider --junitxml=reports/fast-windows.xml
+      # 60 s per test, not 10: this runner is slow, and on Windows a timeout kills the whole worker
+      # (pytest then says "worker crashed", without the word timeout).
+      - run: uv run --locked --extra cpu pytest tests/fast -n auto --maxprocesses=4 --timeout=60 -p no:cacheprovider --junitxml=reports/fast-windows.xml
       - if: always()
         uses: actions/upload-artifact@v7
         with:

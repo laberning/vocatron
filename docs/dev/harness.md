@@ -189,6 +189,8 @@ rest carry their own `skipif` with a reason. `engines/child.py` is the one modul
 stops the watched child processes, with the differences of the systems; `.gitattributes` checks
 text out with LF on every system, so goldens and schemas match. Stages 2 and 3 are tried by hand
 on Windows (a demo song on the CPU and on the GPU).
+A test may take 60 s there, not 10: the runner is slow, and on Windows a test that runs out of time
+ends its whole worker, which pytest reports as "worker crashed" without naming the timeout.
 
 `.github/workflows/docs.yml` builds the site with `make docs` and publishes it to GitHub Pages
 from `main`. Both of its jobs are skipped while the repository is private

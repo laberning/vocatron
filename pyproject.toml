@@ -160,6 +160,11 @@ explicit-any = false
 [tool.ty.environment]
 extra-paths = ["tools", "tests"]
 
+# uharfbuzz takes all its names from a compiled module and ships no type stubs, so ty finds none of
+# them. Its imports count as untyped; every rule stays on.
+[tool.ty.analysis]
+replace-imports-with-any = ["uharfbuzz"]
+
 # The copied model code (docs/dev/separation.md) keeps the shape of its source: PyTorch's
 # ``forward`` overrides and keyword dictionaries that ty cannot follow yet.
 [[tool.ty.overrides]]
