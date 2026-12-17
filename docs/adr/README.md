@@ -79,3 +79,4 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0063](0063-text-is-laid-out-with-harfbuzz-on-every-system.md) | Text is laid out with HarfBuzz on every system | accepted | 2026-12-15 |
 | [ADR-0064](0064-an-install-script-for-linux-and-wsl.md) | An install script for Linux and WSL | accepted | 2026-12-15 |
 | [ADR-0065](0065-the-cdg-fit-keeps-the-step-with-the-fewest-late-lines.md) | The CD+G fit keeps the step with the fewest late lines | accepted | 2026-12-16 |
+| [ADR-0066](0066-a-wide-pair-turns-by-rows.md) | A wide pair turns by rows | accepted | 2026-12-16 |

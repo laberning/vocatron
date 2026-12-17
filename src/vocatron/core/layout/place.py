@@ -141,6 +141,47 @@ def pair_runs(
     return found
 
 
+def row_groups(run: Run, voices: Sequence[Voice], block: int) -> list[Run]:
+    """Return the groups a pair turns as in blocks: the rows side by side, none above a block.
+
+    A pair that fits one block (``len(run) <= block``) is one group, the run itself. A wider pair
+    turns by rows (ADR-0066): the first group holds the first row of each voice, the next group
+    the second rows, and so on, the first voice's row above the second voice's; a row without a
+    partner is a group of its own. Every group takes one block like any other (ADR-0038).
+
+    Args:
+        run: A pair, the first voice's lines then the second voice's (``pair_runs``).
+        voices: The voice of every line (indexed by the lines of ``run``).
+        block: The lines a group takes at most (``profile.block``).
+
+    Returns:
+        The groups in the order they turn, each as its lines top to bottom.
+    """
+    if len(run) <= block:
+        return [run]
+    first = [i for i in run if voices[i] == voices[run[0]]]
+    second = [i for i in run if voices[i] != voices[run[0]]]
+    rows = max(len(first), len(second))
+    return [(*first[k : k + 1], *second[k : k + 1]) for k in range(rows)]
+
+
+def pair_chunks(
+    times: Sequence[Times],
+    voices: Sequence[Voice] | None,
+    parts: Sequence[int],
+    profile: Profile,
+) -> list[list[Run]]:
+    """Return the pairs (``pair_runs``) as the groups they turn as (``row_groups``).
+
+    Without blocks (``block`` 1) every pair is one group, the pair itself. A list of more than one
+    group is a pair too wide for a block, and its groups each start a group of their own.
+    """
+    found = pair_runs(times, voices, parts, profile)
+    if voices is None or profile.block == 1:
+        return [[run] for run in found]
+    return [row_groups(run, voices, profile.block) for run in found]
+
+
 def stacked(members: Sequence[int], pair_of: dict[int, Run]) -> list[int]:
     """Return ``members`` (lines of a group in sung order) top to bottom.
 
@@ -290,13 +331,14 @@ def groups(
     A group holds up to ``profile.block`` lines and turns as a whole. The lines are counted in
     sung order: a group is full at ``block`` lines. A lyric line split into several lines
     (``parts``) is never put together with another lyric line: its parts form groups of their own
-    (``block`` parts at most). Two lyric lines sung at once (``pair_runs``) are always in one
-    group, whichever of their lines come first, and a pair of split lyric lines has the group to
-    itself, which takes as many blocks as it has rows (ADR-0054). A pair of whole lines starts
-    a new group when it does not fit the group before. After a gap where the screen is cleared
-    (``breaks.clear_after``) the grouping starts again, so the last group before a gap may be
-    short. The numbers grow with the first line of a group, so a line of a pair can have a lower
-    number than the line before it.
+    (``block`` parts at most). Two lyric lines sung at once (``pair_runs``) are in one group,
+    whichever of their lines come first; a pair with more rows than a block turns by rows
+    (``row_groups``, ADR-0066), each row group a group of its own; so is a pair of more than two
+    rows that fits a larger block. A pair of two rows starts a new group when it does not fit the
+    group before. After a gap where the screen is cleared (``breaks.clear_after``) the grouping
+    starts again, so the last group before a gap may be short. The numbers grow with the first
+    line of a group, so a line of a pair turned by rows can have a lower number than the line
+    before it.
 
     Args:
         times: When each line is sung.
@@ -309,7 +351,14 @@ def groups(
     """
     silences = gaps(times)
     lyric = {index: unit for unit in units(parts, voices) for index in unit}
-    pair_of = {index: run for run in pair_runs(times, voices, parts, profile) for index in run}
+    pair_of: dict[int, Run] = {}
+    alone: set[Run] = set()  # the groups of a pair of more than two rows, which have no company
+    for chunks in pair_chunks(times, voices, parts, profile):
+        many = sum(len(run) for run in chunks) > PAIR_SLOTS
+        for run in chunks:
+            pair_of.update(dict.fromkeys(run, run))
+            if many:
+                alone.add(run)
     joined: dict[Run, int] = {}  # the group of a pair that has started
     found: list[int] = []
     size = 0  # the lines in the current group, the last one started
@@ -320,7 +369,7 @@ def groups(
             found.append(joined[run])
             continue
         split = len(lyric[index]) > 1
-        wide = run is not None and len(run) > PAIR_SLOTS
+        wide = run is not None and run in alone
         needs = 1 if run is None else len(run)  # the first of a pair brings the others
         mine = lyric[index][0] if split else -1
         belongs = size + needs <= profile.block and span == mine and not wide
@@ -331,7 +380,7 @@ def groups(
         else:
             found.append(found[-1])
         size += needs
-        span = -2 - index if wide else mine  # a wide pair keeps every other line out
+        span = -2 - index if wide else mine  # a group of a pair of many rows keeps others out
         if run is not None:
             joined[run] = found[-1]
     return found
@@ -500,7 +549,7 @@ def place(
     rows are due as the earlier of them starts (``Stack.due``); a slot is never given to a line
     while its line is being sung, so a second-voice line that overlaps two first-voice lines keeps
     its slot until it ends, and the next first-voice line takes the next free slot. With blocks a
-    pair belongs to one group, which takes as many blocks as it has rows.
+    pair belongs to one group, or turns by rows when it has more rows than a block (ADR-0066).
 
     After a long gap the screen is clear: the slots have no memory of the lines before it, so the
     lines fill them from the top as at the start of the song, and none appears before the
@@ -573,8 +622,13 @@ def _place_blocks(
     while the group's row in the other block is still sung.
     """
     numbers = groups(times, parts, profile, voices)
-    pair_of = {i: run for run in pair_runs(times, voices, parts, profile) for i in run}
-    members: list[list[int]] = [[] for _ in range(numbers[-1] + 1)]
+    pair_of = {
+        i: run
+        for chunks in pair_chunks(times, voices, parts, profile)
+        for run in chunks
+        for i in run
+    }
+    members: list[list[int]] = [[] for _ in range(max(numbers) + 1)]
     for index, number in enumerate(numbers):
         members[number].append(index)
     block = profile.block
@@ -586,29 +640,25 @@ def _place_blocks(
     ends = [line.end for line in times]
     cleared = 0.0  # when the screen is empty after the last long gap
     latest = 0.0  # when the line before appeared
-    wide: dict[int, list[int]] = {}  # the lines of a group that takes several blocks, by line
     for group in members:
         first = group[0]
         if first and silences[first].before >= profile.breaks.clear_after:
             cleared = clearing(silences[first].ended, times[first].start, profile)
             last_in_slot = [None] * profile.slots
-        ended = _slot_ends(times, last_in_slot, wide)
-        span = -(-len(group) // block)  # the blocks a pair of many rows takes
+        ended = _slot_ends(times, last_in_slot)
         start = times[first].start
         waits = kept_lead_in(ends, voices, first, start, profile.lead_in.min)
-        if falls_back(ended, block, start, span, waits):
+        if falls_back(ended, block, start, waits):
             for index in group:
-                ended = _slot_ends(times, last_in_slot, wide, block)
+                ended = _slot_ends(times, last_in_slot)
                 slot = first_of_run(ended, [times[index].start])
                 floor = max(cleared, latest)
                 latest = _line_show(times, index, last_in_slot[slot], floor, profile)
                 _hand_over(hides, last_in_slot, slot, index, latest)
                 shows[index], slots[index] = latest, slot
             continue
-        top = first_of_run(block_ends(ended, block), [times[first].start] * span)
-        before = [i for i in last_in_slot[block * top : block * (top + span)] if i is not None]
-        before = list(dict.fromkeys([*before, *(m for i in before for m in wide.get(i, ()))]))
-        # (a group of several blocks goes as a whole)
+        top = first_of_run(block_ends(ended, block), [times[first].start])
+        before = [i for i in last_in_slot[block * top : block * (top + 1)] if i is not None]
         last_in_slot = [None if i in before else i for i in last_in_slot]
         free = 0.0
         if before:  # the block's lines are sung, and its last line's slot is free
@@ -627,8 +677,6 @@ def _place_blocks(
         for row, index in enumerate(rows):
             shows[index], slots[index] = show, where[row]
             last_in_slot[where[row]] = index
-        if span > 1:
-            wide.update({index: group for index in group})
         latest = show
     hides = in_order(hides, [line.end for line in times])
     return [Placement(s, a, h) for s, a, h in zip(slots, shows, hides, strict=True)]
@@ -637,51 +685,25 @@ def _place_blocks(
 def group_slots(block: int, size: int, profile: Profile) -> list[int]:
     """Return the slots a group of ``size`` rows takes from block number ``block`` (ADR-0039).
 
-    The rows go top to bottom in sung order. A full group fills the block. A shorter group sits
+    The rows go top to bottom. A full group fills the block. A shorter group sits
     next to the middle of the stack: a block that lies wholly in the upper half of the slots
     fills from its bottom slot up, every other block from its top slot down, so no empty row
     stays between the group and the lines of the other block.
 
     Args:
         block: The block number, counted from the top, 0 for the first.
-        size: How many rows the group has: at most ``profile.block``, or more for a pair of lyric
-            lines that takes several blocks (ADR-0054), which then counts as one larger block.
+        size: How many rows the group has, at most ``profile.block``.
         profile: The profile; ``block`` and ``slots`` give the layout.
     """
-    span = -(-size // profile.block)  # the blocks the group takes
     top = block * profile.block
-    upper = 2 * (block + span) * profile.block <= profile.slots
-    offset = span * profile.block - size if upper else 0
+    upper = 2 * (block + 1) * profile.block <= profile.slots
+    offset = profile.block - size if upper else 0
     return [top + offset + row for row in range(size)]
 
 
-def _slot_ends(
-    times: Sequence[Times],
-    last_in_slot: Sequence[int | None],
-    wide: dict[int, list[int]] | None = None,
-    block: int = 0,
-) -> list[float]:
-    """Return when the line in every slot ends, -1 for an empty slot (``first_of_run``).
-
-    A line of a group that takes several blocks (``wide``: its lines by line) counts as ended when
-    the whole group is sung, as the group goes as a whole (ADR-0054). With ``block`` above 0 (a
-    group that turns line by line, ``falls_back``) it counts as ended when the group's lines in
-    its own block are sung instead, so a block of it whose rows are sung frees for the lines that
-    come while its other block is still sung, top slot first; a line still goes into such a slot
-    only after the line in it is sung (``_free_at``).
-    """
-    group = wide or {}
-    found: list[float] = []
-    for slot, line in enumerate(last_in_slot):
-        if line is None:
-            found.append(-1.0)
-            continue
-        mates = group.get(line, [line])
-        if block:
-            top = slot // block * block
-            mates = [m for m in last_in_slot[top : top + block] if m in mates]
-        found.append(max(times[m].end for m in mates))
-    return found
+def _slot_ends(times: Sequence[Times], last_in_slot: Sequence[int | None]) -> list[float]:
+    """Return when the line in every slot ends, -1 for an empty slot (``first_of_run``)."""
+    return [-1.0 if line is None else times[line].end for line in last_in_slot]
 
 
 def block_ends(ended: Sequence[float], block: int) -> list[float]:
@@ -717,27 +739,20 @@ def kept_lead_in(
     return minimum if sung else 0.0
 
 
-def falls_back(
-    ended: Sequence[float], block: int, start: float, span: int = 1, lead_in: float = 0.0
-) -> bool:
+def falls_back(ended: Sequence[float], block: int, start: float, lead_in: float = 0.0) -> bool:
     """Tell whether a group sung from ``start`` turns line by line (ADR-0038, ADR-0054).
 
     ``ended`` holds when the line in every slot ends (-1 for an empty slot). A block is free once
-    all its lines are sung. The group falls back when every ``span`` neighbouring blocks (the
-    blocks a group of many rows takes) still hold a line sung at ``start``: its lines take the
-    slots whose lines ended first, one by one, as with ``block: 1``. It also falls back when the
-    best blocks free less than ``lead_in`` before ``start`` and another block is left to turn
-    in: callers pass the minimum lead-in while a line of the other voice is still sung then
-    (``kept_lead_in``), and 0 otherwise, so only the first reason counts in a song of one voice.
+    all its lines are sung. The group falls back when every block still holds a line sung at
+    ``start``: its lines take the slots whose lines ended first, one by one, as with ``block: 1``.
+    It also falls back when the best block frees less than ``lead_in`` before ``start`` and
+    another block is left to turn in: callers pass the minimum lead-in while a line of the other
+    voice is still sung then (``kept_lead_in``), and 0 otherwise, so only the first reason counts
+    in a song of one voice.
     """
     free = block_ends(ended, block)
-    tops = range(len(free) - span + 1)
-    late = {top: slack(free, top, [start] * span) for top in tops}
-    best = min(tops, key=lambda top: (late[top], top))
-    if late[best] > 0:
-        return True
-    own = free[best : best + span]
-    return lead_in > 0 and max(own) > start - lead_in and span < len(free)
+    best = min(free)  # the block that ended first, which is the one the group takes
+    return best > start or (best > start - lead_in and len(free) > 1)
 
 
 def _line_show(

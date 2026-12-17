@@ -36,8 +36,9 @@ flowchart LR
 ## The scene
 
 A scene knows the frame, the safe area, the slots, the preview row (if the profile has a
-preview), the look (wipe, shadow, font) and a list of elements ordered by start: `LineElement` (a
-lyric line in a slot, with the place and time of every syllable and, in page mode, its page),
+preview), the look (wipe, shadow, font) and a list of elements ordered by start (the lyric lines
+in sung order, `build._sort_elements`): `LineElement` (a lyric line in a slot, with the place
+and time of every syllable and, in page mode, its page),
 `PreviewElement` (the next line, smaller, below the slots), `ProgressElement` (the bar of a break
 screen), `CountdownElement`, and `CardElement` (title, break and end screens). Every
 element has a `start`, an `end` and a `box`, and the tests ask only the model. The scene is
@@ -406,21 +407,23 @@ Choices the rules leave open:
   the order they are sung; a line whose slot still holds a line being sung appears as that line
   ends, which can be after its mate has started. With blocks (`groups`) a pair is always in one
   group, whichever lines are sung between its lines (a group's number is the one of its first
-  line). A pair of whole lines starts a new group when it does not fit the group before; a pair
-  with more than two rows has a group to itself that takes `ceil(rows / block)` neighbouring
-  blocks (`group_slots` counts it as one larger block, `falls_back` and the choice of the blocks
-  take `span` blocks), so in the four-line stack a first-voice line and a split second-voice line
-  take both blocks while they are sung. Such a group goes as a whole: its slots count as ended
-  when the whole group is sung (`_slot_ends` with `wide`), and a group that takes any of its
-  blocks takes all its lines out. A group that turns line by line while such a group is sung
-  counts its rows block by block instead (`_slot_ends` with `block`): once the rows in one block
-  are sung, a line may take one of them, top to bottom, while the other block's row is still
-  sung. A slot is never given to a line while its line is sung:
+  line). A pair of two rows starts a new group when it does not fit the group before. A pair
+  with more rows than a block turns by rows ([ADR-0066](../adr/0066-a-wide-pair-turns-by-rows.md),
+  `place.row_groups`, `place.pair_chunks`): row k of the first voice above row k of the second
+  voice is one group, a row without a partner a group of its own, each with the lead-in of a
+  group of one voice; no group takes more than one block. A group of such a pair may hold a line
+  sung after a line of the next group, so the group numbers do not grow with the line index:
+  `_place_blocks` counts `max(numbers)` groups, `build._sort_elements` keeps `Scene.lines()` in
+  sung order, and rule 10 (`_appearing_order`) and the earliest appearance of rule 5
+  (`_previous_start`) take the lines in the order they appear: group by group, in a group in
+  sung order. A pair
+  of more than two rows that fits a larger block (`block` 3 or more) still has a group to itself.
+  A slot is never given to a line while its line is sung:
   `_free_at` frees it at the earliest when its line ends, and `_show` never shows a line before
   its slot is free. Rules 5 (the first row of the later-starting lyric line of a pair is judged
-  with the earlier; only the first line of a group counts for `lead_in.max`), 9 (`wide_blocks`:
-  a group of several blocks goes when a line takes any of them), 10 (`_rule_10_lines` runs the same
-  `Stack` over the scene's first rows and compares each choice with the layout), 16 (a
+  with the earlier; only the first line of a group counts for `lead_in.max`), 9, 10
+  (`_rule_10_lines` runs the same `Stack` over the scene's first rows and compares each choice
+  with the layout), 16 (a
   second-voice line may have the colours of singer 2), 22 (a pair or a split line counts from its
   top row and fills the slots of all its lines) and 23 (the rows of a group are `stacked`) know
   pairs through `rules_base.pairs` and `lyric_lines`. `tests/fast/core/layout/test_overlap.py` has

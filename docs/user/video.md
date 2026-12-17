@@ -66,9 +66,10 @@ same time. The second voice's line stands in the slot below the first voice's li
 starts first. A line that is too long for one row and is split into rows is shown with all its
 rows: the rows of the second voice's line stand below the rows of the first voice's line. In
 `four-line-stack`, which turns two lines at a time, a first-voice line and a second-voice line of
-two rows do not fit one block of two lines; they take both blocks while they are sung, and the
-next lines wait until both are sung. A line that comes while the second voice is still singing
-takes a place whose line has been sung already; in `four-line-stack` the lines of a group also come one
+two rows do not fit one block of two lines: they turn row by row, the first row of each line
+together in one block (the first voice's row above the second voice's), the second rows in the
+next block, so each part appears early enough to read, as a single line does. A line that comes
+while the second voice is still singing takes a place whose line has been sung already; in `four-line-stack` the lines of a group also come one
 by one when their block would only be free less than a second before they start while the other
 voice is still singing, so they are not shown late. Where a place below is still taken by a line being sung, the
 line comes as soon as that line ends; where not enough places next to each other are free or the

@@ -187,7 +187,9 @@ class LayoutStage(TypedStage[LayoutSettings]):
     # stands alone, the column comes in from below again (layout.json v16, ADR-0040)
     # 33: text is measured with HarfBuzz on every system (ADR-0063); a lyric line is the sum of its
     # syllables, as libass shapes them (one run per karaoke tag), with the kerning of the font
-    version = 33
+    # 34: in blocks a pair with more rows than a block turns by rows, each row group in one block
+    # (ADR-0066), so no group takes both blocks; the lines stay in sung order (layout.json v17)
+    version = 34
     inputs = ("syllables.json", "lyrics.json", "song.json", TEMPO_FILE)
     output = LAYOUT_FILE
     extra_outputs = (ASS_FILE,)

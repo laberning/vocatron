@@ -11,7 +11,7 @@ from conformance.scene_rules import check_scene
 from fakes.measure import FixedMeasurer
 from fakes.phrases import line as sung_line
 from fakes.resources import FakeResources
-from vocatron.core.layout.build import SongText, layout
+from vocatron.core.layout.build import KIND_ORDER, SongText, layout
 from vocatron.core.layout.phrases import Phrase, Piece, Turn, one_after_another
 from vocatron.core.lyrics.document import SingerInfo
 from vocatron.core.presets import PRESETS
@@ -102,6 +102,17 @@ def run(
 @given(phrases=song(), frame=st.sampled_from(FRAMES))
 def test_the_rules_hold_on_generated_songs(phrases: list[Phrase], frame: tuple[int, int]) -> None:
     check_scene(run(phrases, BASE, frame), BASE)
+
+
+@settings(max_examples=60, deadline=None)
+@given(phrases=song(), name=st.sampled_from(BUILTIN_PROFILES))
+def test_without_lines_sung_at_once_the_elements_stay_ordered_by_start(
+    phrases: list[Phrase], name: str
+) -> None:
+    """Only a pair turned by rows shows a line before one sung earlier (ADR-0066)."""
+    look = parse_profile(name, FakeResources().builtin_profile(name) or "")
+    elements = run(phrases, look, (1280, 720)).elements
+    assert list(elements) == sorted(elements, key=lambda e: (e.start, KIND_ORDER[e.kind]))
 
 
 def scaled(profile: Profile, slots: int, rows: int = 1) -> Profile:

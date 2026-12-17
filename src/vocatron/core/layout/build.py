@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import accumulate
 
 from vocatron.core.layout.cards import (
     COUNTDOWN_GAP,
@@ -825,7 +826,7 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
     ]
     if scrolling:
         elements += _title_card(ctx, title_end)
-    elements.sort(key=lambda e: (e.start, KIND_ORDER[e.kind]))
+    _sort_elements(elements)
     return Scene(
         width=frame[0],
         height=frame[1],
@@ -895,6 +896,19 @@ def _block_shortfall(profile: Profile) -> Shortfall:
     rows = f" of {slot_rows(profile)} rows" if slot_rows(profile) > 1 else ""
     message = f"the slots{rows} and the countdown do not fit the safe area"
     return Shortfall(kind="block", message=message)
+
+
+def _sort_elements(elements: list[SceneElement]) -> None:
+    """Sort the elements by start and kind, keeping the lines in the order they are sung.
+
+    A group that turns later may hold a line sung before a line of an earlier group (a pair
+    turned by rows, ADR-0066): such a line counts as starting no earlier than the line before
+    it, so ``Scene.lines()`` stays in sung order, which the rules and the previews rely on.
+    """
+    lines = [element for element in elements if isinstance(element, LineElement)]
+    latest = list(accumulate((line.start for line in lines), max))  # the latest start so far
+    keys = {id(line): latest[k] for k, line in enumerate(lines)}
+    elements.sort(key=lambda e: (keys.get(id(e), e.start), KIND_ORDER[e.kind]))
 
 
 def _too_wide(fitted: list[Fitted], heads: list[int]) -> list[Shortfall]:

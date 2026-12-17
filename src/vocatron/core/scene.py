@@ -612,7 +612,8 @@ class Scene(BaseModel):
         scroll: The measures of the column in scroll mode, ``None`` in line and page mode.
         preview_row: The fixed row of the preview below the slots, ``None`` without a preview.
         look: Wipe, shadow and font.
-        elements: Every element, ordered by start.
+        elements: Every element, ordered by start, but the lyric lines stay in sung order: a line
+            shown before a line sung earlier comes after that line (ADR-0066).
         shortfalls: What the layout could not do as the profile asks.
     """
 

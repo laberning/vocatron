@@ -198,7 +198,6 @@ def rule_23_blocks(scene: Scene, profile: Profile) -> None:
         # the later rows of a line share its slot; a pair stands first voice above the second
         firsts = [i for i in turn.lines if not lines[i].row]
         rows = [lines[i] for i in stacked(firsts, mates)]
-        span = -(-len(rows) // profile.block)  # a pair of many rows takes several blocks
         need(
             [x.slot for x in rows] == group_slots(block, len(rows), profile),
             f"rule 23: the lines of group {number} are not in their block's slots",
@@ -208,7 +207,7 @@ def rule_23_blocks(scene: Scene, profile: Profile) -> None:
             and all(abs(x.end - going[0].end) <= TOLERANCE for x in going),
             f"rule 23: the lines of group {number} do not appear and go together",
         )
-        starts = [group[0].sing_start] * span
+        starts = [group[0].sing_start]
         best = first_of_run(turn.ended, starts)
         need(
             slack(turn.ended, block, starts) <= slack(turn.ended, best, starts) + EPS,

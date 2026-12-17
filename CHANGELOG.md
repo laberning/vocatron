@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it; updates reuse the packages in uv's cache by hard links.
 - Development stays as it was: `make setup` and `make install` in a clone.
 
+### Video and looks
+
+- In `four-line-stack`, two long lines sung at once by two voices turn row by row, so a long duet
+  passage appears as early as a single line does: the first row of each line stands together in
+  one block, the second rows in the next, and no group takes both blocks. Songs with one voice
+  and the other looks are unchanged.
+
 ### Windows
 
 - Runs natively on Windows 11 without WSL: children are started and stopped in one place (a process

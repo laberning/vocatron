@@ -23,8 +23,10 @@ from vocatron.core.layout.place import (
     groups,
     kept_lead_in,
     lyric_runs,
+    pair_chunks,
     pair_runs,
     place,
+    row_groups,
     stacked,
     units,
 )
@@ -547,23 +549,68 @@ def test_a_split_first_voice_line_stands_above_the_second_voice_line_it_is_sung_
 def test_two_split_lines_sung_at_once_take_four_rows_in_order() -> None:
     phrases = [sung(10, 20, LONG), second(11, 21, LONG.replace("lala", "lolo"))]
     scene = scene_of(phrases, STACK)
-    assert by_slot(scene) == [("la", 0), ("la", 1), ("lo", 2), ("lo", 3)]
-    assert len({x.start for x in scene.lines()}) == 1  # blocks turn together
+    # the rows turn as two groups, row by row: the first voice above the second in each
+    assert by_slot(scene) == [("la", 0), ("lo", 1), ("la", 2), ("lo", 3)]
+    starts = [x.start for x in scene.lines()]
+    assert starts[0] == starts[1] and starts[2] == starts[3] and starts[0] < starts[2]
 
 
-def test_a_pair_of_three_rows_takes_the_rows_of_both_blocks_while_it_is_sung() -> None:
+def test_a_pair_of_three_rows_turns_by_rows_one_group_for_each() -> None:
     scene = scene_of([sung(10, 18, "aa bb"), second(11, 20, LONG)], STACK)
-    assert by_slot(scene) == [("aa", 0), ("la", 1), ("la", 2)]  # the second block is taken too
-    lines = scene.lines()
-    assert len({x.start for x in lines}) == 1 and len({x.end for x in lines}) == 1
+    assert by_slot(scene) == [("aa", 0), ("la", 1), ("la", 2)]
+    first, second_row = scene.lines()[1:]
+    assert first.start == scene.lines()[0].start  # the first row stands with the first voice
+    assert second_row.start > first.start  # the lone second row has a group of its own
 
 
-def test_the_next_group_waits_for_both_blocks_of_a_wide_pair() -> None:
-    phrases = [sung(10, 18, "aa bb"), second(11, 20, LONG), sung(21, 23, "cc dd")]
-    lines = scene_of(phrases, STACK).lines()
-    after = [x for x in lines if x.text == "cc dd"][0]
-    assert after.start >= 20 - 0.01  # not while the second voice's second row is sung
-    assert {x.end for x in lines if x is not after} == {after.start}  # the pair goes as a whole
+def test_row_groups_split_a_pair_wider_than_a_block_row_by_row() -> None:
+    voices: list[Voice] = [1, 1, 2, 2]
+    assert row_groups((0, 2, 3), voices, 2) == [(0, 2), (3,)]  # 1+2
+    assert row_groups((0, 1, 2), [1, 1, 2], 2) == [(0, 2), (1,)]  # 2+1
+    assert row_groups((0, 1, 2, 3), voices, 2) == [(0, 2), (1, 3)]  # 2+2
+    assert row_groups((0, 2), [1, 1, 2], 2) == [(0, 2)]  # fits a block: unchanged
+    assert row_groups((0, 1, 2), [1, 2, 2], 3) == [(0, 1, 2)]  # a larger block holds it
+
+
+def test_a_pair_is_turned_by_rows_only_with_blocks() -> None:
+    spans = times((10, 18), (11, 14), (14, 20))
+    parts = [0, 0, 1]
+    voices: list[Voice] = [1, 2, 2]
+    one = STACK.model_copy(update={"block": 1})
+    assert pair_chunks(spans, voices, parts, one) == [[(0, 1, 2)]]
+    assert pair_chunks(spans, voices, parts, STACK) == [[(0, 1), (2,)]]
+    assert groups(spans, parts, STACK, voices) == [0, 0, 1]
+
+
+def pair_scene(first: str, other: str, before: int, long: bool = False) -> Scene:
+    """Return the scene of ``before`` lines of two rows' worth and a pair of the given shape."""
+    phrases = [sung(2.0 * i, 2.0 * i + 2.0, "aa bb") for i in range(before)]
+    start = 2.0 * before + 0.3
+    texts = {"one": "cc dd", "two": LONG}
+    phrases += [
+        sung(start, start + 8, texts[first].replace("lala", "lila")),
+        second(start + 0.5, start + 8.5, texts[other].replace("lala", "lolo")),
+    ]
+    return scene_of(phrases, STACK)
+
+
+@pytest.mark.parametrize("before", [2, 4, 6], ids=["upper", "both", "lower"])
+@pytest.mark.parametrize(
+    ("first", "other"), [("one", "two"), ("two", "one"), ("two", "two")], ids=["1+2", "2+1", "2+2"]
+)
+def test_every_row_of_a_wide_pair_gets_the_lead_in_of_a_group_of_one_voice(
+    first: str, other: str, before: int
+) -> None:
+    scene = pair_scene(first, other, before)  # check_scene: every scene rule holds
+    assert not [s for s in scene.shortfalls if s.kind == "lead-in"]
+    assert all(x.sing_start - x.start >= STACK.lead_in.min - 0.01 for x in scene.lines())
+    assert (
+        max(
+            len({x.slot // 2 for x in scene.lines() if x.start == t})
+            for t in {x.start for x in scene.lines()}
+        )
+        == 1
+    )  # no group takes both blocks
 
 
 def test_a_group_that_starts_before_a_wide_pair_is_sung_turns_line_by_line() -> None:
@@ -584,21 +631,7 @@ def test_a_pair_that_needs_more_rows_than_the_look_has_is_shown_line_by_line() -
                 assert other.sing_end <= line.start + 0.01 or other.end <= line.start + 0.01
 
 
-def test_a_line_turning_alone_takes_a_sung_row_of_a_wide_pair_block_by_block() -> None:
-    # a wide pair (the first voice above the two rows of the second), then first-voice lines
-    # sung while the second voice's long second row is: they turn line by line
-    spans = times((10, 16), (14, 15.8), (15.8, 23), (16, 18.2), (18.2, 22), (22, 23.5))
-    voices: list[Voice] = [1, 2, 2, 1, 1, 1]
-    placed = place(spans, 0.0, STACK, [0, 0, 1, 0, 0, 0], voices)
-    assert [p.slot for p in placed[:4]] == [0, 1, 2, 3]
-    # not the slot of the line sung just before (lead-in 0) but the block whose rows are sung
-    assert [p.slot for p in placed[4:]] == [0, 1]  # in reading order
-    assert placed[4].show <= 18.2 - STACK.lead_in.min
-    assert placed[4].show >= 16  # never while the row it replaces is sung
-    assert placed[2].hide >= 23  # the second voice's row stays while it is sung
-
-
-def test_the_rules_follow_a_line_turning_alone_into_the_sung_block_of_a_wide_pair() -> None:
+def test_the_rules_follow_lines_turning_alone_after_a_pair_turned_by_rows() -> None:
     phrases = [
         sung(10, 17, "aa bb"),
         second(12, 23, LONG),  # two rows: from 12 and from 17.5
@@ -609,6 +642,21 @@ def test_the_rules_follow_a_line_turning_alone_into_the_sung_block_of_a_wide_pai
     found = by_text(scene_of(phrases, STACK))  # check_scene: rule 23 judges the slots
     assert (found["dd"].slot, found["ee"].slot) == (0, 1)
     assert found["dd"].sing_start - found["dd"].start >= STACK.lead_in.min
+
+
+def test_rule_10_keeps_the_lines_of_a_group_turning_line_by_line_in_order() -> None:
+    phrases = [
+        sung(10, 17, "aa bb"),
+        second(12, 23, LONG),
+        sung(17.6, 19.8, "cc"),
+        sung(19.8, 22, "dd"),  # in the group of "cc", which turns line by line
+        sung(22, 23.5, "ee"),
+    ]
+    scene = scene_of(phrases, STACK)
+    cc = scene.lines()[3]
+    assert cc.text == "cc"
+    early = edit(scene, "line", 4, start=cc.start - 0.1)  # "dd" before "cc", its group's first
+    assert messages(early, STACK, 10) == ["rule 10: line 4 is early"]
 
 
 @pytest.mark.parametrize("profile", [STACK, THREE_SLOTS], ids=["stack", "three"])
@@ -687,22 +735,20 @@ def test_a_pair_needs_whole_blocks_of_room() -> None:
     assert pair_runs(spans[:4], [1, 2, 1, 2], [0, 0, 1, 1], odd) == [(0, 2, 1, 3)]
 
 
-def test_a_group_is_free_only_when_its_blocks_end_by_the_time_it_starts() -> None:
+def test_a_group_is_free_only_when_a_block_ends_by_the_time_it_starts() -> None:
     assert falls_back([16.5, 16.5, 30, 30], 2, 16)  # a little late is late
     assert not falls_back([16.0, 16.0, 30, 30], 2, 16)
-    assert falls_back([16.0, 16.0, 16.4, 30], 2, 16, 2)  # both blocks must end for two blocks
-    assert not falls_back([16.0, 16.0, 16.0, 16.0], 2, 16, 2)
 
 
 def test_a_group_falls_back_when_its_block_frees_late_while_the_other_voice_is_sung() -> None:
     lead = 1.0
-    assert falls_back([12, 30, 15, 19.5], 2, 20, 1, lead)  # block 2 ends 0.5 s before, block 1 sung
+    assert falls_back([12, 30, 15, 19.5], 2, 20, lead)  # block 2 ends 0.5 s before, block 1 sung
     assert not falls_back([12, 30, 15, 19.5], 2, 20)  # no minimum lead-in asked
-    assert not falls_back([12, 30, 15, 16], 2, 20, 1, lead)  # frees 4 s before: in time
-    assert not falls_back([12, 14, 15, 19.5], 2, 20, 1, lead)  # no line sung in the other block
-    assert falls_back([19.5, 19.5, 30, 30], 2, 20, 1, lead)  # the held block below the best one
-    assert not falls_back([12, 30, 15, 19.0], 2, 20, 1, lead)  # exactly the minimum before: in time
-    assert not falls_back([19.5] * 4, 2, 20, 2, lead)  # a group over every block has no other
+    assert not falls_back([12, 30, 15, 16], 2, 20, lead)  # frees 4 s before: in time
+    assert not falls_back([12, 14, 15, 19.5], 2, 20, lead)  # no line sung in the other block
+    assert falls_back([19.5, 19.5, 30, 30], 2, 20, lead)  # the held block below the best one
+    assert not falls_back([12, 30, 15, 19.0], 2, 20, lead)  # exactly the minimum before: in time
+    assert not falls_back([19.5] * 2, 2, 20, lead)  # one block: no other to turn in
 
 
 def test_a_group_keeps_its_lead_in_only_while_a_line_of_the_other_voice_is_sung() -> None:
@@ -757,9 +803,9 @@ def test_the_rules_follow_a_group_that_falls_back_after_the_other_voice_held_its
     assert found["gg"].sing_start - found["gg"].start >= STACK.lead_in.min
 
 
-@pytest.mark.parametrize("row", [0, 1, 2])
-def test_rule_23_asks_every_row_of_a_wide_pair_to_go_when_the_next_group_appears(row: int) -> None:
+@pytest.mark.parametrize("row", [0, 1])
+def test_rule_23_asks_every_row_of_a_row_group_to_go_when_the_next_group_appears(row: int) -> None:
     phrases = [sung(10, 18, "aa bb"), second(11, 20, LONG), sung(21, 23, "cc dd")]
     scene = scene_of(phrases, STACK)
-    late = scene.lines()[row].end + 0.5  # one row of the pair stays after the next group came
+    late = scene.lines()[row].end + 0.5  # one row of the group stays after the next group came
     assert messages(edit(scene, "line", row, end=late), STACK, 23)

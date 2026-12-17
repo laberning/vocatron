@@ -73,13 +73,22 @@ def _earliest_show(scene: Scene, profile: Profile, index: int) -> float:
     blocks = turns(lines, profile) if profile.block > 1 else []
     turn = next((t for t in blocks if index in t.lines), None)
     if turn and not turn.fallback:  # the lines in the block its group takes are sung
-        taken = {lines[i].slot // profile.block for i in turn.lines}  # several for a wide pair
-        sung_free = max(turn.ended[block] for block in taken)
+        sung_free = turn.ended[line.slot // profile.block]
     else:  # the line before it in its slot is sung, every row of it
         prior = [i for i in range(since, index) if lines[i].slot == line.slot]
         head = prior[-1] - lines[prior[-1]].row if prior else -1
         sung_free = max((lines[i].sing_end for i in prior if i - lines[i].row == head), default=0.0)
-    return max(sung_free, lines[index - 1].start, cleared)
+    return max(sung_free, _previous_start(lines, index, profile), cleared)
+
+
+def _previous_start(lines: Sequence[LineElement], index: int, profile: Profile) -> float:
+    """Return when the line before line ``index`` appeared, in the order lines appear (rule 10).
+
+    With blocks that is the order the groups turn (``_appearing_order``), which differs from
+    the sung order for a pair turned by rows (ADR-0066).
+    """
+    order = _appearing_order(lines, profile)
+    return lines[order[order.index(index) - 1]].start
 
 
 def _slots_sung(lines: Sequence[LineElement], index: int) -> float:
@@ -266,15 +275,12 @@ def _refills(
     index: int,
     profile: Profile,
     fallen: set[int],
-    wide: dict[int, set[int]],
 ) -> list[int]:
     """Return the line that takes over from line ``index``: the next page or its slot's next.
 
     With blocks (ADR-0038) a group takes over the whole block, but a line of a group that fell
     back to turning line by line (``fallen``) only its own slot. A page that turns line by line
     (ADR-0041) is taken over by the first line of the next page in a slot of the line, if any.
-    A group that takes several blocks (``wide``: their numbers by line, ADR-0054) goes when a line
-    takes any of them.
     """
     line = lines[index]
     if profile.mode == "page":
@@ -286,14 +292,13 @@ def _refills(
             ][:1]
         return later[:1]
     # the slot, or the block of slots that turns together
-    units = wide.get(index, {line.slot // profile.block})
     return [
         i
         for i in range(index + 1, len(lines))
         if lines[i].start > line.start
         and (
             lines[i].slot == line.slot
-            or (lines[i].slot // profile.block in units and i not in fallen)
+            or (lines[i].slot // profile.block == line.slot // profile.block and i not in fallen)
         )
     ][:1]
 
@@ -303,18 +308,6 @@ def fallen_lines(lines: Sequence[LineElement], profile: Profile) -> set[int]:
     if profile.mode != "line" or profile.block == 1:
         return set()
     return {i for turn in turns(lines, profile) if turn.fallback for i in turn.lines}
-
-
-def wide_blocks(lines: Sequence[LineElement], profile: Profile) -> dict[int, set[int]]:
-    """Return for every line of a group that takes several blocks the numbers of those blocks."""
-    if profile.mode != "line" or profile.block == 1:
-        return {}
-    found: dict[int, set[int]] = {}
-    for turn in turns(lines, profile):
-        if turn.span > 1 and not turn.fallback:
-            blocks = {lines[i].slot // profile.block for i in turn.lines}
-            found.update(dict.fromkeys(turn.lines, blocks))
-    return found
 
 
 def _scrolls_out(line: LineElement) -> bool:
@@ -382,10 +375,9 @@ def _expected_hides(scene: Scene, profile: Profile, last: float) -> list[float]:
     """
     lines = scene.lines()
     fallen = fallen_lines(lines, profile)
-    wide = wide_blocks(lines, profile)
     found: list[float] = []
     for index in range(len(lines)):
-        refills = _refills(lines, index, profile, fallen, wide)
+        refills = _refills(lines, index, profile, fallen)
         turn = None if refills else _unreplaced_hide(lines, index, profile)
         if turn is not None:
             found.append(turn)
@@ -457,6 +449,19 @@ def _rule_10_pages(scene: Scene, profile: Profile) -> None:
         sung_before = max(sung_before, *(x.sing_end for x in members))
 
 
+def _appearing_order(lines: Sequence[LineElement], profile: Profile) -> list[int]:
+    """Return the lines in the order they appear: by group, and in a group in sung order.
+
+    Without blocks that is the order they are sung. With blocks the groups come in the order
+    they turn (``line_groups``): a pair turned by rows (ADR-0066) has a line that appears with
+    an earlier line of its pair, before a line of the next group that is sung earlier.
+    """
+    if profile.mode != "line":
+        return list(range(len(lines)))
+    numbers = line_groups(lines, profile)  # without blocks every line is a group of its own
+    return sorted(range(len(lines)), key=lambda index: (numbers[index], index))
+
+
 def rule_10_replacement_order(scene: Scene, profile: Profile) -> None:
     """The next line takes the slot of the line that finished first; lines stay in order.
 
@@ -469,8 +474,9 @@ def rule_10_replacement_order(scene: Scene, profile: Profile) -> None:
     lines = scene.lines()
     if profile.mode == "page":
         _rule_10_pages(scene, profile)
-    for index in range(1, len(lines)):
-        need(lines[index].start >= lines[index - 1].start - EPS, f"rule 10: line {index} is early")
+    order = _appearing_order(lines, profile)
+    for before, index in zip(order, order[1:], strict=False):
+        need(lines[index].start >= lines[before].start - EPS, f"rule 10: line {index} is early")
         if scene.scroll is not None:  # the lines go in the order they came
             need(lines[index].end >= lines[index - 1].end - EPS, f"rule 10: line {index} stays")
     if profile.mode == "line" and profile.block == 1:

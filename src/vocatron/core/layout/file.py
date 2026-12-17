@@ -17,9 +17,10 @@ class LayoutFile(StageFile):
     """
 
     SCHEMA_NAME: ClassVar[str] = "layout"
-    # a v11 to v15 file reads as v16: v12 adds the line's voice, v13 the mark of the title
+    # a v11 to v16 file reads as v17: v12 adds the line's voice, v13 the mark of the title
     # screen, v14 its pixel letters for CD+G, v15 the mark of the end screen and the symbol of
-    # the break screen, v16 drops the path of the break screen, bar and timer (ADR-0040)
-    schema_version: Literal[11, 12, 13, 14, 15, 16] = 16
+    # the break screen, v16 drops the path of the break screen, bar and timer (ADR-0040), v17
+    # only describes the order of the elements anew (ADR-0066)
+    schema_version: Literal[11, 12, 13, 14, 15, 16, 17] = 17
     profile: str
     scene: Scene
