@@ -42,7 +42,7 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0026](0026-countdown-after-the-line-before.md) | A countdown never starts before the line before it ends | accepted | 2026-11-02 |
 | [ADR-0027](0027-place-unheard-lines-at-their-lrc-time.md) | Place unheard lines at their `.lrc` time | accepted | 2026-11-02 |
 | [ADR-0028](0028-countdown-ends-one-beat-early.md) | A countdown in beats ends one beat before the line | accepted | 2026-11-02 |
-| [ADR-0029](0029-cdg-section-of-a-style-profile.md) | The CD+G section of a style profile and the CD+G check | accepted, in part superseded by ADR-0041 | 2026-11-02 |
+| [ADR-0029](0029-cdg-section-of-a-style-profile.md) | The CD+G section of a style profile and the CD+G check | accepted, in part superseded by ADR-0041 and ADR-0065 | 2026-11-02 |
 | [ADR-0030](0030-mp3g-zip.md) | The MP3+G pair can be packed into one zip | accepted | 2026-11-02 |
 | [ADR-0031](0031-artist-and-title-tags-in-the-outputs.md) | Artist and title tags in the outputs | accepted | 2026-11-02 |
 | [ADR-0032](0032-effects-for-video-only-looks.md) | Effects for video-only looks | accepted | 2026-11-02 |
@@ -57,7 +57,7 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0041](0041-cdg-page-changes-without-mixed-letters.md) | CD+G page changes without mixed letters | accepted | 2026-11-04 |
 | [ADR-0042](0042-module-map.md) | The module map: topic folders in core, a lab package, and the frame of stages | accepted | 2026-11-05 |
 | [ADR-0043](0043-four-line-stack-is-the-default-look.md) | `four-line-stack` is the default look | accepted | 2026-11-06 |
-| [ADR-0044](0044-the-command-on-the-path-is-a-link-into-the-clone.md) | The command on the PATH is a link into the clone | accepted | 2026-11-06 |
+| [ADR-0044](0044-the-command-on-the-path-is-a-link-into-the-clone.md) | The command on the PATH is a link into the clone | accepted, in part superseded by ADR-0064 | 2026-11-06 |
 | [ADR-0045](0045-pictures-of-the-looks-from-the-duet-demo-song.md) | Pictures of the looks from the duet demo song | accepted | 2026-11-06 |
 | [ADR-0046](0046-characters-the-font-cannot-draw.md) | Characters the bundled font cannot draw | accepted | 2026-11-06 |
 | [ADR-0047](0047-vocatron-writes-the-tags-of-every-output.md) | Vocatron writes the tags of every output itself, with Duet to Quintet in `TAG` | accepted | 2026-11-07 |
@@ -67,7 +67,7 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0051](0051-modules-stay-below-a-thousand-lines.md) | Modules stay below a thousand lines | accepted | 2026-11-10 |
 | [ADR-0052](0052-two-voices-sing-at-once.md) | Two voices can sing at once | accepted | 2026-11-10 |
 | [ADR-0053](0053-a-line-split-after-weak-first-words-is-reported.md) | A line split after weak first words is reported | accepted | 2026-11-12 |
-| [ADR-0054](0054-the-second-voice-takes-the-slot-below.md) | The second voice takes the slot below | accepted | 2026-11-12 |
+| [ADR-0054](0054-the-second-voice-takes-the-slot-below.md) | The second voice takes the slot below | accepted, in part superseded by ADR-0066 and ADR-0067 | 2026-11-12 |
 | [ADR-0055](0055-the-start-screen-carries-the-wordmark.md) | The start screen carries the Vocatron wordmark | accepted | 2026-11-16 |
 | [ADR-0056](0056-the-cdg-start-screen-has-its-own-palette.md) | The CD+G start screen has its own palette | accepted | 2026-11-16 |
 | [ADR-0057](0057-the-end-and-break-screens-carry-the-mark.md) | The end and break screens carry the mark | accepted | 2026-11-16 |
@@ -80,3 +80,4 @@ Each decision that shapes Vocatron is recorded here as a short ADR.
 | [ADR-0064](0064-an-install-script-for-linux-and-wsl.md) | An install script for Linux and WSL | accepted | 2026-12-15 |
 | [ADR-0065](0065-the-cdg-fit-keeps-the-step-with-the-fewest-late-lines.md) | The CD+G fit keeps the step with the fewest late lines | accepted | 2026-12-16 |
 | [ADR-0066](0066-a-wide-pair-turns-by-rows.md) | A wide pair turns by rows | accepted | 2026-12-16 |
+| [ADR-0067](0067-page-and-one-slot-looks-show-two-lines-sung-at-once.md) | Page and one-slot looks show two lines sung at once | accepted | 2026-12-16 |

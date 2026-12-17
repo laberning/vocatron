@@ -5,15 +5,11 @@ from dataclasses import replace
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from pydantic import JsonValue
 
-from conformance.scene_rules import check_scene
-from fakes.measure import FixedMeasurer
+from fakes.duets import SECOND, duet, look, near, scene_of, second
 from fakes.phrases import line as sung
-from fakes.resources import FakeResources
 from fakes.rule_breaks import CP, edit, hits, messages
 from fakes.scenes import entchen_with
-from vocatron.core.layout.build import SongText, layout
 from vocatron.core.layout.phrases import Phrase
 from vocatron.core.layout.place import (
     Run,
@@ -27,40 +23,21 @@ from vocatron.core.layout.place import (
     pair_runs,
     place,
     row_groups,
+    shown_before,
     stacked,
     units,
 )
-from vocatron.core.lyrics.document import SingerInfo, Voice
-from vocatron.core.profiles.model import BUILTIN_PROFILES, Profile, parse_profile
+from vocatron.core.lyrics.document import Voice
+from vocatron.core.profiles.model import BUILTIN_PROFILES, Profile
 from vocatron.core.scene import LineElement, Scene
-
-RULE_TIMING: dict[str, JsonValue] = {
-    "lead_in": {"min": 1.0, "target": 2.5, "max": 3.0},
-    "clear": {"hold": 1.5, "replace_after": 0.33},
-}
-
-
-def look(name: str, overrides: dict[str, JsonValue] | None = None) -> Profile:
-    text = FakeResources().builtin_profile(name) or ""
-    return parse_profile(name, text, {**RULE_TIMING, **(overrides or {})})
-
 
 TWO_SLOTS = look("two-line-turns")
 THREE_SLOTS = look("three-line")
 STACK = look("four-line-stack")
-FRAME = (960, 720)
-FIRST, SECOND = 1, 2
 
 
 def times(*spans: tuple[float, float]) -> list[Times]:
     return [Times(start, end) for start, end in spans]
-
-
-def scene_of(phrases: list[Phrase], profile: Profile) -> Scene:
-    info = SongText("Titel", "Künstler", 300.0, {1: SingerInfo(name="Anna")})
-    scene = layout(phrases, info, profile, FRAME, FixedMeasurer())
-    check_scene(scene, profile)
-    return scene
 
 
 def by_text(scene: Scene) -> dict[str, LineElement]:
@@ -292,10 +269,6 @@ def test_the_rules_hold_when_a_pair_or_a_split_line_breaks_up(
         assert len(parts) == 2 and parts[1] != parts[0] + 1  # not in neighbouring slots
 
 
-def second(start: float, end: float, text: str) -> Phrase:
-    return sung(start, end, text, voice=SECOND, tint="2")
-
-
 @pytest.mark.parametrize(
     "phrases",
     [
@@ -447,9 +420,8 @@ def test_the_note_names_at_most_twenty_lines(pairs: int, said: str) -> None:
     assert note == f"lines {listed}{said} sung at once are shown one after the other in this look"
 
 
-@pytest.mark.parametrize("name", ["lyric-scroll", "one-line-preview", "full-page", "blue-page"])
-def test_the_other_looks_show_the_lines_one_after_the_other_and_say_so(name: str) -> None:
-    profile = look(name)
+def test_scroll_shows_the_lines_one_after_the_other_and_says_so() -> None:
+    profile = look("lyric-scroll")
     phrases = [sung(10, 14, "aa bb"), sung(12, 16, "cc dd", voice=2, tint="2")]
     scene = scene_of(phrases, profile)
     notes = [s for s in scene.shortfalls if s.kind == "overlap"]
@@ -472,27 +444,6 @@ STACKING = [
     for name in BUILTIN_PROFILES
     if (p := look(name)).mode == "line" and p.slots >= 2  # two slots hold a pair
 ]
-SYLLABLES = st.sampled_from(["la", "lo", "ti", "ra", "so"])
-
-
-@st.composite
-def duet(draw: st.DrawFn) -> list[Phrase]:
-    """Two voices that overlap fully, partly and not at all, with long breaks and long lines."""
-    phrases: list[Phrase] = []
-    for voice in (FIRST, SECOND):
-        clock = draw(st.sampled_from([0.0, 1.0, 3.0, 8.0]))
-        for _ in range(draw(st.integers(0, 6))):
-            start = clock + draw(st.sampled_from([0.0, 0.5, 1.5, 3.0, 5.5, 12.0]))
-            length = draw(st.sampled_from([0.6, 1.5, 3.0, 5.0, 9.0]))
-            words = draw(st.integers(1, 12))
-            text = " ".join(draw(SYLLABLES) for _ in range(words))
-            phrases.append(
-                sung(
-                    start, start + length, text, voice=voice, tint="2" if voice == SECOND else None
-                )
-            )
-            clock = start + length
-    return sorted(phrases, key=lambda phrase: phrase.start)
 
 
 @settings(max_examples=60, deadline=None)
@@ -518,11 +469,21 @@ def test_the_rules_hold_for_two_voices_in_every_look_that_stacks(
 
 
 @settings(max_examples=40, deadline=None)
-@given(phrases=duet(), name=st.sampled_from(["lyric-scroll", "full-page", "one-line-preview"]))
-def test_the_other_looks_hold_their_rules_with_two_voices(phrases: list[Phrase], name: str) -> None:
-    scene = scene_of(phrases, look(name))
+@given(phrases=duet())
+def test_scroll_holds_its_rules_with_two_voices_and_shows_one_line_at_a_time(
+    phrases: list[Phrase],
+) -> None:
+    scene = scene_of(phrases, look("lyric-scroll"))
     lines = scene.lines()
     assert all(a.sing_end <= b.sing_start + 0.01 for a, b in zip(lines, lines[1:], strict=False))
+
+
+@settings(max_examples=800, deadline=None)
+@given(phrases=duet(), name=st.sampled_from(sorted(BUILTIN_PROFILES)))
+def test_the_rules_hold_for_two_voices_in_every_look(phrases: list[Phrase], name: str) -> None:
+    scene = scene_of(phrases, look(name))  # no look raises on lines sung at once
+    for note in (s for s in scene.shortfalls if s.kind == "overlap"):
+        assert note.message.startswith("lines ")
 
 
 # ---------------------------------------------------------------- lines of several rows
@@ -642,6 +603,62 @@ def test_the_rules_follow_lines_turning_alone_after_a_pair_turned_by_rows() -> N
     found = by_text(scene_of(phrases, STACK))  # check_scene: rule 23 judges the slots
     assert (found["dd"].slot, found["ee"].slot) == (0, 1)
     assert found["dd"].sing_start - found["dd"].start >= STACK.lead_in.min
+
+
+LATE_ROW = [  # the second row of a first-voice line is sung before the second voice's line
+    sung(8.5, 17.5, "ti ra so"),
+    second(20, 29, "la la lo la lo la so ra la ra"),
+    sung(20.5, 29.5, "lo"),
+    second(29, 38, "ra"),
+    sung(30, 31.5, "ti ti lo lo ti ra so ra"),
+    sung(31.5, 40.5, "lo ra lo lo lo so la ti ra so"),  # two rows, from 31.5 and from 36
+    second(39.5, 48.5, "lo"),  # turns with the first row, but no block is free: line by line
+    second(49, 54, "ra"),
+]
+
+
+def test_a_row_sung_before_the_other_voice_of_its_pair_keeps_its_lead_in() -> None:
+    scene = scene_of(LATE_ROW, STACK)  # check_scene: rule 10 and rule 5 hold
+    assert not [s for s in scene.shortfalls if s.kind == "lead-in"]
+    lines = scene.lines()
+    row, other = lines[7], lines[8]
+    assert (row.sing_start, other.sing_start) == (36.0, 39.5)
+    assert row.sing_start - row.start >= STACK.lead_in.target  # it does not wait for "lo"
+    assert row.start < other.start
+
+
+@settings(max_examples=150, deadline=None)
+@given(phrases=near(LATE_ROW))
+def test_the_rules_hold_near_a_pair_turned_by_rows_that_turns_line_by_line(
+    phrases: list[Phrase],
+) -> None:
+    scene_of(phrases, STACK)  # random duets hardly ever have this shape (check_scene)
+
+
+def test_rule_10_lets_a_row_come_before_a_line_of_its_pair_sung_later_but_not_sooner() -> None:
+    scene = scene_of(LATE_ROW, STACK)
+    first = scene.lines()[6]
+    early = edit(scene, "line", 7, start=first.start - 0.1)  # before its first row
+    assert "rule 10: line 7 is early" in messages(early, STACK, 10)
+
+
+def test_rule_10_lets_no_line_come_before_a_line_sung_before_it_that_appeared_earlier() -> None:
+    scene = scene_of(LATE_ROW, STACK)  # lines 6, 8, 7, 9 appear in this order
+    lines = scene.lines()
+    between = edit(scene, "line", 9, start=(lines[7].start + lines[8].start) / 2)
+    assert "rule 10: line 9 is early" in messages(between, STACK, 10)  # after 7, before 8
+
+
+@pytest.mark.parametrize(
+    ("index", "waits_for"),
+    [(0, None), (1, 0), (2, 1), (3, 2), (4, 2)],
+)
+def test_a_line_waits_for_the_line_sung_last_before_it_of_those_placed(
+    index: int, waits_for: int | None
+) -> None:
+    placed, shows = [0, 2, 1], [10.0, 20.0, 30.0, 0.0, 0.0]  # line 2 was placed before line 1
+    expected = 0.0 if waits_for is None else shows[waits_for]
+    assert shown_before(placed, shows, index) == expected
 
 
 def test_rule_10_keeps_the_lines_of_a_group_turning_line_by_line_in_order() -> None:

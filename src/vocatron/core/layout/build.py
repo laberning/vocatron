@@ -36,7 +36,7 @@ from vocatron.core.layout.mark import (
     wordmark_card,
     wordmark_end_card,
 )
-from vocatron.core.layout.pages import place_pages
+from vocatron.core.layout.pages import page_pairs, place_pages
 from vocatron.core.layout.phrases import (
     Phrase,
     is_ensemble,
@@ -46,7 +46,6 @@ from vocatron.core.layout.phrases import (
     shifted,
 )
 from vocatron.core.layout.place import (
-    PAIR_SLOTS,
     Placement,
     Times,
     clearing,
@@ -63,6 +62,13 @@ from vocatron.core.layout.scroll import (
     path_of,
     plan_stops,
     visible_stops,
+)
+from vocatron.core.layout.together import (
+    in_stretches,
+    one_after_another_in,
+    one_slot_pairs,
+    page_loose,
+    page_rows,
 )
 from vocatron.core.lyrics.document import ALL, SingerInfo
 from vocatron.core.measure import TextMeasurer
@@ -217,7 +223,7 @@ def transition_times(ctx: Context, item: Fitted, placement: Placement) -> tuple[
     profile = ctx.profile
     if profile.transition.form == "none":
         return 0.0, 0.0
-    first = item.parts[0].start + min(profile.wipe.offset, 0.0)
+    first = item.start + min(profile.wipe.offset, 0.0)
     time = profile.transition.time
     enter = _move_time(time, rounded(first) - rounded(placement.show))
     return enter, _exit_time(ctx, item, placement.hide, time)
@@ -234,7 +240,7 @@ def _exit_time(ctx: Context, item: Fitted, hide: float, time: float) -> float:
 
     The line is sung to its end (a wipe shifted later counts) before it starts to go.
     """
-    last = item.parts[-1].end + max(ctx.profile.wipe.offset, 0.0)
+    last = item.end + max(ctx.profile.wipe.offset, 0.0)
     return _move_time(time, rounded(hide) - rounded(last))
 
 
@@ -488,7 +494,7 @@ def _cards_and_countdowns(
                 found += _break_screen(ctx, start, line.start)
                 floor = line.start
         if gap >= profile.countdown.min_gap:
-            window = countdown_window(profile.countdown, ctx.song.bpm, line.sing_start, floor)
+            window = countdown_window(profile.countdown, ctx.song.bpm, times[index].start, floor)
             if window is not None:
                 found.append(
                     countdown_element(profile, ctx.safe, band, line.text_x, window)  # fmt: skip
@@ -714,9 +720,10 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
     Args:
         phrases: The lines with their syllable times, ordered by start. Lines of one voice must not
             overlap in time (the alignment finds one path through the words); lines of the two
-            voices may: line mode and the blocks show them side by side, first voice above
-            (ADR-0054), the other looks one after the other (``one_after_another``) and note
-            it in the shortfalls. Lines are never merged. The
+            voices may: the looks with room show them side by side, first voice above (ADR-0054;
+            pages, ADR-0067: on one page; a slot of two rows: in its two rows). Lines that have no
+            room, and all of them in scroll mode, are shown one after the other
+            (``one_after_another``) and noted in the shortfalls. Lines are never merged. The
             scene shifts them later by ``Scene.lead`` seconds where the profile's ``intro``
             asks (ADR-0020), so every time in the scene includes the silent intro.
         song: Title, artist, length and the singers' names and colours.
@@ -732,10 +739,7 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
         The scene: every element with its place and time, and what could not be done as the
         profile asks.
     """
-    stacks = profile.mode == "line" and profile.slots >= PAIR_SLOTS
-    note: list[Shortfall] = [] if stacks else _once_at_a_time(phrases)
-    if note:  # the looks without a place for two lines at a time show the lines one by one
-        phrases = one_after_another(phrases)
+    phrases, note = _scroll_once(phrases, profile)
     lead = intro_lead(
         min((p.start for p in phrases), default=0.0), is_ensemble(marks_of(phrases)), profile
     )
@@ -767,14 +771,15 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
     if not scrolling:
         slots, band, row = slot_rects(profile, safe, size, pad)
     rects = [*slots, *([row] if row else [])]
+    fitted, together_note = _fit_together(phrases, ctx)
+    note += together_note
     shortfalls = (
         [] if scrolling or fits_safe_area(rects, band, safe) else [_block_shortfall(profile)]
     ) + note
-    fitted = _fit_all(phrases, ctx)
     if not fitted:
         return _empty(ctx, frame, look, slots, shortfalls)
     # the scene's times, so the gaps decided on are the ones ``layout.json`` shows
-    times = [Times(rounded(item.phrase.start), rounded(item.phrase.end)) for item in fitted]
+    times = [Times(rounded(item.start), rounded(item.end)) for item in fitted]
     title_end, first_show, title_short = title_window(times[0].start, profile)
     scrolled: Scrolled | None = None
     if scrolling:
@@ -783,8 +788,12 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
         shortfalls += scrolled.short
     else:
         if profile.mode == "page":
-            rows = [len(item.parts) if profile.page.slot_per_row else 1 for item in fitted]
-            placements = place_pages(times, first_show, profile, rows)
+            rows = page_rows(fitted, profile)
+            pairs = page_pairs(
+                times, [item.phrase.voice for item in fitted], [item.part for item in fitted],
+                rows, profile,
+            )  # fmt: skip
+            placements = place_pages(times, first_show, profile, rows, pairs)
         else:
             placements = place(
                 times,
@@ -845,50 +854,87 @@ def layout(  # noqa: PLR0913  # the CD+G screen sets its safe area and its pixel
     )
 
 
-def _once_at_a_time(phrases: Sequence[Phrase]) -> list[Shortfall]:
+def _overlap_note(numbers: Sequence[int]) -> list[Shortfall]:
     """Note the lines of the two voices sung at once that a look shows one after the other.
 
     Args:
-        phrases: The lines ordered by their start.
+        numbers: The indexes of those lines in sung order, counted from 0.
 
     Returns:
-        One shortfall naming the lines (counted from 1 in sung order), none when no lines overlap.
+        One shortfall naming the lines (counted from 1), none when there are none.
     """
-    numbers = sorted(
-        {
-            number
-            for later, phrase in enumerate(phrases)
-            for earlier in range(later)
-            if phrase.start < phrases[earlier].end
-            for number in (earlier + 1, later + 1)
-        }
-    )
     if not numbers:
         return []
-    shown = ", ".join(str(number) for number in numbers[:MAX_LISTED])
+    shown = ", ".join(str(number + 1) for number in numbers[:MAX_LISTED])
     more = f" and {len(numbers) - MAX_LISTED} more" if len(numbers) > MAX_LISTED else ""
     message = f"lines {shown}{more} sung at once are shown one after the other in this look"
     return [Shortfall(kind="overlap", message=message)]
 
 
-def _fit_all(phrases: Sequence[Phrase], ctx: Context) -> list[Fitted]:
+def _scroll_once(
+    phrases: Sequence[Phrase], profile: Profile
+) -> tuple[list[Phrase], list[Shortfall]]:
+    """Show the lines sung at once one after the other in the scrolling look, and note it."""
+    if profile.mode != "scroll":
+        return list(phrases), []
+    return one_after_another(phrases), _overlap_note(in_stretches(phrases, range(len(phrases))))
+
+
+def _fit_together(phrases: Sequence[Phrase], ctx: Context) -> tuple[list[Fitted], list[Shortfall]]:
+    """Fit the lines; those sung at once that the look has no room for follow one another.
+
+    Returns:
+        The lines in sung order, and the note naming the lines shown one after the other.
+    """
+    fitting = _fit_all(phrases, ctx)
+    if not fitting.loose:
+        return fitting.lines, []
+    note = _overlap_note(in_stretches(phrases, fitting.loose))
+    squeezed = one_after_another_in(phrases, fitting.loose)
+    return _fit_all(squeezed, ctx).lines, note
+
+
+@dataclass(frozen=True)
+class Fitting:
+    """The lines of a song fitted, in the order they are sung.
+
+    Attributes:
+        lines: The fitted lines (the halves of a split line sing in turn; two lines sung at once
+            in a look with one slot are one block, ``fit_pair``).
+        loose: The indexes of the phrases that are sung at once and that the look has no room to
+            show together: they have to be shown one after the other (ADR-0067).
+    """
+
+    lines: list[Fitted]
+    loose: set[int]
+
+
+def _fit_all(phrases: Sequence[Phrase], ctx: Context) -> Fitting:
     """Fit the phrases and put the lines in the order they are sung.
 
     Returns:
         The lines in the order they are sung (the halves of a split line sing in turn), each
-        with its ``part``.
+        with its ``part``, and the phrases that are sung at once without room to show them
+        together (ADR-0067).
     """
     profile, measurer, safe = ctx.profile, ctx.measurer, ctx.safe
     limit = safe.w - 2 * profile.padding(ctx.size)
     min_size = profile.font.min_size * safe.h
-    fitted = [
-        replace(item, part=part)
-        for phrase in phrases
-        for part, item in enumerate(
-            fit(phrase, measurer, ctx.size, min_size, limit, profile.line_rows, pop=profile.pop)
-        )
-    ]
-    return sorted(fitted, key=lambda item: item.phrase.start)
+    pairs, seconds, loose = one_slot_pairs(phrases, profile, measurer, ctx.size, min_size, limit)
+    owned: list[tuple[int, Fitted]] = []
+    for index, phrase in enumerate(phrases):
+        if index in seconds:
+            continue
+        if index in pairs:
+            owned.append((index, pairs[index]))
+            continue
+        fits = fit(phrase, measurer, ctx.size, min_size, limit, profile.line_rows, pop=profile.pop)
+        owned += [(index, replace(item, part=part)) for part, item in enumerate(fits)]
+    owned.sort(key=lambda entry: entry[1].start)
+    fitted = [item for _, item in owned]
+    if profile.mode == "page":
+        loose = page_loose(fitted, [index for index, _ in owned], profile)
+    return Fitting(fitted, loose)
 
 
 def _block_shortfall(profile: Profile) -> Shortfall:

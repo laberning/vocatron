@@ -163,6 +163,7 @@ WORDS = frozenset(
         "text",
         "tile",
         "timing",
+        "together",
         "tokens",
         "track",
         "tracking",

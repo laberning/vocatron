@@ -2,7 +2,7 @@
 id: ADR-0044
 status: accepted
 date: 2026-11-06
-superseded_by: null
+superseded_by: "ADR-0064 (in part: the command of an installed release is a start script of the installed copy)"
 ---
 # ADR-0044: The command on the PATH is a link into the clone
 

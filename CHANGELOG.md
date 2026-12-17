@@ -23,10 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Video and looks
 
+- The page looks (`blue-page`, `full-page`, `tall-page`) and `one-line-preview` show two lines
+  sung at once together, on screen and lit up at the same time, also on CD+G: on a page the second
+  voice's line stands below the first voice's, and in `one-line-preview` the two lines share the
+  slot's two rows at one size. Only lines that have no room (a stretch longer than a page; in
+  `one-line-preview` a line that needs two rows) follow one another, and the song log names just
+  those; the rest of the song keeps its pairs. `lyric-scroll` still shows such lines one after the
+  other.
 - In `four-line-stack`, two long lines sung at once by two voices turn row by row, so a long duet
   passage appears as early as a single line does: the first row of each line stands together in
-  one block, the second rows in the next, and no group takes both blocks. Songs with one voice
-  and the other looks are unchanged.
+  one block, the second rows in the next, and no group takes both blocks; a row sung before the
+  other voice's line of its pair keeps its lead-in when no block is free. Songs with one voice and
+  the other looks are unchanged.
 
 ### Windows
 

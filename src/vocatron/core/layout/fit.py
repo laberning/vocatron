@@ -21,7 +21,9 @@ class Fitted:
         size: The font size it is drawn at (the profile's, or smaller when shrunk).
         too_wide: It is wider than the limit even at the smallest size.
         rows: The rows of a line wrapped onto several, in order; empty for a line of one row.
-            They share the size and are placed, shown and hidden as one block.
+            They share the size and are placed, shown and hidden as one block. For two lines sung
+            at once in a look with one slot (``fit_pair``) they are the two lines, the first
+            voice's first.
         part: Which of the lines a lyric line was split into this is, counted from 0 (0 for a
             line that was not split).
     """
@@ -36,6 +38,16 @@ class Fitted:
     def parts(self) -> tuple[Phrase, ...]:
         """The rows to draw: the wrapped rows, or the line itself."""
         return self.rows or (self.phrase,)
+
+    @property
+    def start(self) -> float:
+        """When the first row starts to be sung (the rows of a pair may start in any order)."""
+        return min(row.start for row in self.parts)
+
+    @property
+    def end(self) -> float:
+        """When the last row has been sung."""
+        return max(row.end for row in self.parts)
 
 
 def _words(phrase: Phrase) -> list[tuple[tuple[str, ...], float]]:
@@ -205,3 +217,52 @@ def fit(  # noqa: PLR0913  # a line, how to measure it and the size window; ``ro
                 *fit(tail, measurer, size, min_size, limit, rows, pop=pop),
             ]
     return [Fitted(phrase, min_size, too_wide=True)]
+
+
+def _one_row(  # a line, how to measure it and the size window
+    phrase: Phrase, measurer: TextMeasurer, size: float, min_size: float, limit: float, pop: Pop
+) -> float | None:
+    """Return the size a line is on one row at: ``size``, or shrunk, not below ``min_size``.
+
+    Returns:
+        The size, or ``None`` if the line is too wide for one row even at ``min_size``.
+    """
+    width = popped_width(phrase, measurer, size, pop)
+    if width <= limit:
+        return size
+    shrunk = size * limit / width * SHRINK_MARGIN
+    return shrunk if shrunk >= min_size else None
+
+
+def fit_pair(  # noqa: PLR0913  # two lines, how to measure them and the size window
+    first: Phrase,
+    second: Phrase,
+    measurer: TextMeasurer,
+    size: float,
+    min_size: float,
+    limit: float,
+    *,
+    pop: Pop = NO_POP,
+) -> Fitted | None:
+    """Fit two lines sung at once on one row each, at one size (ADR-0067).
+
+    Neither line is split or wrapped: a line that is too wide is shrunk, as one word is, and the
+    pair takes the smaller of the two sizes.
+
+    Args:
+        first: The line that stands on the top row (the first voice's).
+        second: The line that stands on the bottom row.
+        measurer: Measures the text.
+        size: The font size.
+        min_size: The smallest font size.
+        limit: The widest a row may be, outline and shadow already taken off.
+        pop: The growth of the word being sung (``fit``).
+
+    Returns:
+        The two lines as the rows of one block, at the smaller of the sizes each needs; ``None``
+        if either does not fit one row at ``min_size``.
+    """
+    sizes = [_one_row(line, measurer, size, min_size, limit, pop) for line in (first, second)]
+    if any(each is None for each in sizes):
+        return None
+    return Fitted(first, min(each for each in sizes if each is not None), rows=(first, second))

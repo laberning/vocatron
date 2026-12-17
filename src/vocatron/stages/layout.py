@@ -189,7 +189,10 @@ class LayoutStage(TypedStage[LayoutSettings]):
     # syllables, as libass shapes them (one run per karaoke tag), with the kerning of the font
     # 34: in blocks a pair with more rows than a block turns by rows, each row group in one block
     # (ADR-0066), so no group takes both blocks; the lines stay in sung order (layout.json v17)
-    version = 34
+    # 35: lines sung at once are shown together in the page looks and the look with one slot
+    # (ADR-0067): in a page the second voice stands below the first, in a slot of two rows the two
+    # lines share its rows; only stretches that have no room follow one another
+    version = 35
     inputs = ("syllables.json", "lyrics.json", "song.json", TEMPO_FILE)
     output = LAYOUT_FILE
     extra_outputs = (ASS_FILE,)

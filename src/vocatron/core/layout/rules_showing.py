@@ -18,6 +18,7 @@ from vocatron.core.layout.rules_base import (
     is_later_row,
     line_ends,
     line_groups,
+    line_starts,
     lyric_rows,
     need,
     pairs,
@@ -50,9 +51,11 @@ def _earliest_show(scene: Scene, profile: Profile, index: int) -> float:
     """Return the earliest a short line could have been first seen.
 
     The first line (or page) can appear at 0. In page mode a page appears when the pages before
-    it have been sung. In line mode a line appears not before the line before it, and not before
-    the line before it in its slot has been sung to its end (with blocks, every line in the block
-    its group takes, ADR-0038); a preview of it appears with the line before it.
+    it have been sung (with ``page.turn: line`` a line when the lines of the page before it in its
+    slots have been sung, together with the line it is sung at once with). In line mode a line
+    appears not before the line before it, and not before the line before it in its slot has been
+    sung to its end (with blocks, every line in the block its group takes, ADR-0038); a preview of
+    it appears with the line before it.
     After a long gap the slots start again, and no line appears before the screen is cleared
     (rule 22).
     """
@@ -62,14 +65,16 @@ def _earliest_show(scene: Scene, profile: Profile, index: int) -> float:
         return 0.0
     if profile.mode == "page":
         if turns_by_line(lines, profile, line.page):
-            return max(_slots_sung(lines, index), lines[index - 1].start)
+            # the lines of a pair appear together, so none sooner than the last of them could
+            mates = pairs(lines, profile).get(index, (index,))
+            return max(max(_slots_sung(lines, i), lines[i - 1].start) for i in mates)
         return max((x.sing_end for x in lines if (x.page or 0) < (line.page or 0)), default=0.0)
     if any(isinstance(e, PreviewElement) and e.of_line == index for e in scene.elements):
         return lines[index - 1].start
     silences = gaps(lines)
     long = profile.breaks.clear_after - EPS
     since = max(i for i in range(index + 1) if i == 0 or silences[i].before >= long)
-    cleared = clearing(silences[since].ended, lines[since].sing_start, profile) if since else 0.0
+    cleared = clearing(silences[since].ended, line_starts(lines)[since], profile) if since else 0.0
     blocks = turns(lines, profile) if profile.block > 1 else []
     turn = next((t for t in blocks if index in t.lines), None)
     if turn and not turn.fallback:  # the lines in the block its group takes are sung
@@ -85,10 +90,25 @@ def _previous_start(lines: Sequence[LineElement], index: int, profile: Profile) 
     """Return when the line before line ``index`` appeared, in the order lines appear (rule 10).
 
     With blocks that is the order the groups turn (``_appearing_order``), which differs from
-    the sung order for a pair turned by rows (ADR-0066).
+    the sung order for a pair turned by rows (ADR-0066); a line sung later does not count
+    (``_line_before``).
     """
     order = _appearing_order(lines, profile)
-    return lines[order[order.index(index) - 1]].start
+    before = _line_before(order, order.index(index))
+    assert before is not None  # the caller takes line 0, which comes first in every order
+    return lines[before].start
+
+
+def _line_before(order: Sequence[int], place: int) -> int | None:
+    """Return the line a line waits for: the one sung last before it of those before it in order.
+
+    ``order`` is the order the lines appear (``_appearing_order``) and ``place`` the line's place
+    in it. A line of a pair turned by rows (ADR-0066) whose group turns line by line may appear
+    shortly before it is sung, after a line of the next group that is sung earlier: that line
+    does not wait for it (``place.shown_before``). ``None`` when no line is before it.
+    """
+    index = order[place]
+    return max((i for i in order[:place] if i < index), default=None)
 
 
 def _slots_sung(lines: Sequence[LineElement], index: int) -> float:
@@ -163,6 +183,7 @@ def rule_5_lead_in(scene: Scene, profile: Profile) -> None:
     short = {s.line for s in scene.shortfalls if s.kind == "lead-in"}
     lead = profile.lead_in
     lines = scene.lines()
+    starts = line_starts(lines)
     silences = gaps(lines)
     after_gap = {i for i, gap in enumerate(silences) if gap.before >= profile.breaks.clear_after}
     numbers = line_groups(lines, profile)
@@ -175,7 +196,7 @@ def rule_5_lead_in(scene: Scene, profile: Profile) -> None:
         need(abs(preview.end - lines[preview.of_line].start) <= TOLERANCE, "rule 5: preview")
     for index, line in enumerate(lines):
         seen = _first_seen(scene, index)
-        shown = line.sing_start - seen
+        shown = starts[index] - seen
         if is_later_row(lines, index):  # it appears with its first row, which is judged
             continue
         opens = _starts_a_page(lines, index) and (heads[numbers[index]] == index or index in fallen)
@@ -210,7 +231,7 @@ def _room_after_gap(
     enough allows less than ``lead_in.target``; a page may appear before the clearing, but not
     before the pages before it have been sung.
     """
-    sung, ended = lines[index].sing_start, silences[index].ended
+    sung, ended = line_starts(lines)[index], silences[index].ended
     return sung - (clearing(ended, sung, profile) if profile.mode == "line" else ended)
 
 
@@ -266,7 +287,9 @@ def _clearing_after(scene: Scene, profile: Profile, line: int, until: int) -> fl
     after = (i for i in range(line + 1, until) if silences[i].before >= long)
     first = next(after, None)
     return (
-        None if first is None else clearing(silences[first].ended, lines[first].sing_start, profile)
+        None
+        if first is None
+        else clearing(silences[first].ended, line_starts(lines)[first], profile)
     )
 
 
@@ -413,9 +436,10 @@ def _rule_10_pages(scene: Scene, profile: Profile) -> None:
     """Pages come in order, in consecutive slots from the same row, never cut mid-song.
 
     A page holds at most ``slots`` lines (the rows of a line count as one; with
-    ``page.slot_per_row`` at most ``slots`` rows) and is not cut between lines that are sung at
-    the same time. A page appears as a whole, or, with ``page.turn: line`` inside a run of lines,
-    line by line (``_rule_10_page_by_line``).
+    ``page.slot_per_row`` at most ``slots`` rows), in consecutive slots (two lines sung at once may
+    stand the other way round than they are sung, ADR-0067), and is not cut between lines that are
+    sung at the same time. A page appears as a whole, or, with ``page.turn: line`` inside a run of
+    lines, line by line (``_rule_10_page_by_line``).
     """
     lines = scene.lines()
     pages = sorted({line.page for line in lines}, key=lambda page: -1 if page is None else page)
@@ -432,7 +456,8 @@ def _rule_10_pages(scene: Scene, profile: Profile) -> None:
         ]
         need(len(slots) <= profile.slots, f"rule 10: page {page} has too many lines")
         top = (profile.slots - len(slots)) // 2
-        need(slots == list(range(top, top + len(slots))), f"rule 10: {page}")
+        # lines sung at once stand first voice above second, not in sung order (ADR-0067)
+        need(sorted(slots) == list(range(top, top + len(slots))), f"rule 10: {page}")
         arrives_by_line = turns_by_line(lines, profile, page)
         if arrives_by_line:
             _rule_10_page_by_line(lines, positions)
@@ -468,16 +493,19 @@ def rule_10_replacement_order(scene: Scene, profile: Profile) -> None:
     In line mode the parts of a lyric line split into lines take neighbouring slots, top to
     bottom. In page mode: pages follow each other, fill consecutive slots as near the middle of
     the block as whole slots allow, and are not cut between lines that are sung at the same time.
-    In scroll mode the lines come into the column and leave it in the order they are sung. In
-    line mode with blocks the choice of the block is part of rule 23.
+    A line appears no sooner than the line sung last before it among the lines that appear before
+    it (``_line_before``). In scroll mode the lines come into the column and leave it in the order
+    they are sung. In line mode with blocks the choice of the block is part of rule 23.
     """
     lines = scene.lines()
     if profile.mode == "page":
         _rule_10_pages(scene, profile)
     order = _appearing_order(lines, profile)
-    for before, index in zip(order, order[1:], strict=False):
-        need(lines[index].start >= lines[before].start - EPS, f"rule 10: line {index} is early")
-        if scene.scroll is not None:  # the lines go in the order they came
+    for place, index in enumerate(order):
+        before = _line_before(order, place)
+        if before is not None:
+            need(lines[index].start >= lines[before].start - EPS, f"rule 10: line {index} is early")
+        if scene.scroll is not None and index:  # the lines go in the order they came
             need(lines[index].end >= lines[index - 1].end - EPS, f"rule 10: line {index} stays")
     if profile.mode == "line" and profile.block == 1:
         _rule_10_lines(lines, profile)
@@ -547,11 +575,16 @@ def rule_11_short_gaps(scene: Scene, profile: Profile) -> None:
     shorter = profile.breaks.notice_after
     lines = scene.lines()
     found = gaps(lines)
+    starts = line_starts(lines)
     beat = scene_beat(scene, profile)
     for countdown in (e for e in scene.elements if isinstance(e, CountdownElement)):
-        line = next(x for x in lines if counts_in(countdown, x, beat))
+        index = next(
+            i
+            for i in range(len(lines))
+            if not is_later_row(lines, i) and counts_in(countdown, starts[i], beat)
+        )
         need(
-            found[lines.index(line)].before >= profile.countdown.min_gap - EPS,
+            found[index].before >= profile.countdown.min_gap - EPS,
             "rule 11: a countdown in a short gap",
         )
     for card in scene.cards("break"):
@@ -561,7 +594,7 @@ def rule_11_short_gaps(scene: Scene, profile: Profile) -> None:
     for index, gap in enumerate(found):
         if index == 0 or gap.before <= 0 or gap.before >= profile.breaks.clear_after - EPS:
             continue
-        resumes = lines[index].sing_start
+        resumes = starts[index]
         moments = [gap.ended] + [x.end for x in lines if gap.ended <= x.end < resumes - TOLERANCE]
         for moment in moments:
             shown = [x for x in lines if x.visible(moment + TOLERANCE / 2)]
@@ -578,6 +611,7 @@ def rule_12_long_gaps(scene: Scene, profile: Profile) -> None:
     would otherwise get less than ``lead_in.min`` (ADR-0034).
     """
     lines = scene.lines()
+    starts = line_starts(lines)
     breaks = scene.cards("break")
     if scene.scroll is not None:
         _rule_12_scroll(scene, profile, breaks)
@@ -585,7 +619,7 @@ def rule_12_long_gaps(scene: Scene, profile: Profile) -> None:
         if index == 0 or scene.scroll is not None:
             continue
         shows = lines[index].start
-        cleared = clearing(gap.ended, lines[index].sing_start, profile)
+        cleared = clearing(gap.ended, starts[index], profile)
         if gap.before >= profile.breaks.clear_after and cleared + TOLERANCE < shows:
             inside = [x for x in lines if x.start < shows - EPS and x.end > cleared + TOLERANCE]
             need(not inside, f"rule 12: a line stays after the long gap before line {index}")
@@ -638,10 +672,11 @@ def _rule_12_scroll(scene: Scene, profile: Profile, breaks: list[CardElement]) -
     assert view is not None  # the caller checked
     margin = profile.clear.hold + view.glide + MIN_NOTICE + SETTLE + MAX_COUNTDOWN
     margin += 2 * abs(profile.wipe.offset)
+    starts = line_starts(lines)
     for index, gap in enumerate(gaps(lines)):
         if index == 0:
             continue
-        sung = lines[index].sing_start
+        sung = starts[index]
         noticed = [b for b in breaks if gap.ended - TOLERANCE <= b.start < sung]
         if gap.before >= profile.breaks.notice_after:
             need(bool(noticed) or gap.before < margin, f"rule 12: no break screen before {index}")

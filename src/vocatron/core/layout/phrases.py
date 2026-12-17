@@ -217,8 +217,9 @@ def by_voice(phrases: Sequence[Phrase]) -> list[Phrase]:
 def one_after_another(phrases: Sequence[Phrase]) -> list[Phrase]:
     """Show lines that overlap in time one after the other.
 
-    The layout shows lines of the two voices that are sung at once one after the other in the
-    looks that have no place for two lines at a time (ADR-0054); lines of one voice never
+    The layout shows lines of the two voices that are sung at once one after the other where a
+    look has no place for them (ADR-0054, ADR-0067; ``together.one_after_another_in`` for a few
+    stretches); lines of one voice never
     overlap but for the rounding of the times. Each line is shown until the next
     one starts: it is squeezed into the time until then (``_cut``). Two lines that start together
     (less than ``TOGETHER_SECONDS`` apart) share the time of the earlier one: it is squeezed into

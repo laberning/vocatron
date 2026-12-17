@@ -2,7 +2,7 @@
 id: ADR-0029
 status: accepted
 date: 2026-11-02
-superseded_by: "ADR-0041 (in part: the first fallback step of page looks; a song still late needs review)"
+superseded_by: "ADR-0041 (in part: the first fallback step of page looks; a song still late needs review); ADR-0065 (in part: the step written when none is in time)"
 ---
 # ADR-0029: The CD+G section of a style profile and the CD+G check
 

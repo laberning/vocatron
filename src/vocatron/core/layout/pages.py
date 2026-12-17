@@ -4,7 +4,16 @@ import math
 from collections.abc import Sequence
 from itertools import accumulate
 
-from vocatron.core.layout.place import Placement, Times, gaps, in_order, last_hold
+from vocatron.core.layout.place import (
+    Placement,
+    Run,
+    Times,
+    gaps,
+    in_order,
+    last_hold,
+    pair_runs,
+)
+from vocatron.core.lyrics.document import Voice
 from vocatron.core.profiles.model import Profile
 
 type Cost = tuple[int, int, float, tuple[int, ...]]
@@ -41,17 +50,97 @@ def _fewest_pages(
     return best.get(marks[-1])
 
 
+def page_pairs(
+    times: Sequence[Times],
+    voices: Sequence[Voice] | None,
+    parts: Sequence[int],
+    rows: Sequence[int],
+    profile: Profile,
+) -> list[Run]:
+    """Return the pairs of lines sung at once that a page shows together (ADR-0067).
+
+    These are the pairs ``pair_runs`` finds (ADR-0054) whose rows fit a page. Each pair stands on
+    one page, the first voice's lines above the second's, whichever voice starts first.
+
+    Args:
+        times: When each line is sung, in sung order.
+        voices: The voice of every line; ``None`` for lines of one voice.
+        parts: For every line, which part of its lyric line it is (``Fitted.part``).
+        rows: How many slots every line takes.
+        profile: The profile.
+
+    Returns:
+        The pairs, each as the indices of its lines top to bottom.
+    """
+    found = pair_runs(times, voices, parts, profile)
+    return [run for run in found if sum(rows[i] for i in run) <= profile.slots]
+
+
+def _positions(count: int, pairs: Sequence[Run]) -> list[int]:
+    """Return the place of every line in the order the page shows them, top to bottom.
+
+    The lines stand in sung order, but a pair stands in the places its lines take in sung order,
+    the first voice's lines first (``page_pairs``).
+    """
+    found = list(range(count))
+    for run in pairs:
+        for place, index in zip(sorted(run), run, strict=True):
+            found[index] = place
+    return found
+
+
+def _cuts_allowed(before: Sequence[float], pairs: Sequence[Run]) -> list[int]:
+    """Return the lines a page may start at: after a silence, and not inside a pair."""
+    inside = {c for run in pairs for c in range(min(run) + 1, max(run) + 1)}
+    return [c for c in range(1, len(before)) if before[c] >= 0 and c not in inside]
+
+
+def crowded(
+    times: Sequence[Times],
+    profile: Profile,
+    rows: Sequence[int],
+    pairs: Sequence[Run] = (),
+) -> list[range]:
+    """Return the stretches of lines sung at once that need more rows than a page has.
+
+    A stretch is the lines between two places a page may be cut (``cut_pages``) when it holds more
+    than one line: it cannot be shown on a page, so its lines have to be shown one after the
+    other (ADR-0067).
+
+    Args:
+        times: When each line is sung, in order.
+        profile: The profile (``slots``).
+        rows: How many slots every line takes.
+        pairs: The pairs shown together (``page_pairs``), which no page is cut inside.
+
+    Returns:
+        The stretches as ranges of line indexes, in order.
+    """
+    before = [silence.before for silence in gaps(times)]
+    marks = [0, *_cuts_allowed(before, pairs), len(times)]
+    return [
+        range(first, end)
+        for first, end in zip(marks, marks[1:], strict=False)
+        if end - first > 1 and sum(rows[first:end]) > profile.slots
+    ]
+
+
 def _cut_run(
-    first: int, end: int, before: Sequence[float], profile: Profile, rows: Sequence[int]
+    first: int,
+    end: int,
+    before: Sequence[float],
+    profile: Profile,
+    rows: Sequence[int],
+    cuts: Sequence[int],
 ) -> list[tuple[int, int]]:
     """Cut the lines ``first`` to ``end`` (between two long gaps) into pages.
 
     The fewest pages come first, then as many pages of at least ``page.min_lines`` lines as the
     run allows, then the longest shortest silence at a cut, then the earlier cut. The shortest
     silence is a bottleneck, so each silence is tried as the floor of the cuts allowed, and the
-    best of those cuttings wins.
+    best of those cuttings wins. Only the lines in ``cuts`` may start a page.
     """
-    allowed = [c for c in range(first + 1, end) if before[c] >= 0]
+    allowed = [c for c in cuts if first < c < end]
     found: list[Cost] = []
     for floor in [math.inf, *sorted({before[c] for c in allowed}, reverse=True)]:
         marks = [first, *(c for c in allowed if before[c] >= floor), end]
@@ -68,7 +157,10 @@ def _cut_run(
 
 
 def cut_pages(
-    times: Sequence[Times], profile: Profile, rows: Sequence[int] | None = None
+    times: Sequence[Times],
+    profile: Profile,
+    rows: Sequence[int] | None = None,
+    pairs: Sequence[Run] = (),
 ) -> list[tuple[int, int]]:
     """Cut the lines into pages: every long gap ends a page, long runs are cut at the pauses.
 
@@ -82,21 +174,24 @@ def cut_pages(
         rows: How many slots every line takes (two for a line wrapped onto two rows with
             ``page.slot_per_row``); ``None`` for one each. A page never holds more than ``slots``
             rows, and a line that would not fit in the rows left starts the next page.
+        pairs: The pairs of lines sung at once that stay on one page (``page_pairs``); no page
+            is cut inside one.
 
     Returns:
         The pages as ranges ``(first, end)`` of line indexes.
 
     Raises:
         ValueError: If a stretch of overlapping lines is longer than ``slots``; the layout
-            requires lines that do not overlap in time (ADR-0018).
+            shows such a stretch one line after the other beforehand (``crowded``, ADR-0067).
     """
     rows = [1] * len(times) if rows is None else rows
     before = [silence.before for silence in gaps(times)]
     starts = [0, *(i for i in range(1, len(times)) if before[i] >= profile.breaks.clear_after)]
     ends = [*starts[1:], len(times)]
+    cuts = _cuts_allowed(before, pairs)
     pages: list[tuple[int, int]] = []
     for first, end in zip(starts, ends, strict=True):
-        pages += _cut_run(first, end, before, profile, rows)
+        pages += _cut_run(first, end, before, profile, rows, cuts)
     return pages
 
 
@@ -112,12 +207,20 @@ def page_turn(sung: float, start: float, profile: Profile) -> float:
     return min(max(turn, start - lead.max), start)
 
 
-def _slot_ranges(first: int, end: int, profile: Profile, rows: Sequence[int]) -> list[range]:
-    """Return the slots every line of the page ``first`` to ``end`` takes (the page is centred)."""
+def _slot_ranges(
+    first: int, end: int, profile: Profile, rows: Sequence[int], places: Sequence[int]
+) -> dict[int, range]:
+    """Return the slots every line of the page ``first`` to ``end`` takes (the page is centred).
+
+    ``places`` is the place of every line among the lines of its page, top to bottom
+    (``_positions``).
+    """
     top = (profile.slots - sum(rows[first:end])) // 2
-    return [
-        range(top + sum(rows[first:i]), top + sum(rows[first : i + 1])) for i in range(first, end)
-    ]
+    found: dict[int, range] = {}
+    for index in sorted(range(first, end), key=lambda i: places[i]):
+        found[index] = range(top, top + rows[index])
+        top += rows[index]
+    return found
 
 
 def _overlap(one: range, other: range) -> bool:
@@ -131,6 +234,7 @@ def _turn_by_line(
     profile: Profile,
     rows: Sequence[int],
     whole: tuple[list[float], list[float]],
+    pairs: Sequence[Run] = (),
 ) -> tuple[list[float], list[float]]:
     """Return the shows and hides of every line when pages turn line by line (``page.turn: line``).
 
@@ -147,23 +251,30 @@ def _turn_by_line(
     lead, ra = profile.lead_in, profile.clear.replace_after
     shows, hides = list(whole[0]), list(whole[1])
     before = [silence.before for silence in gaps(times)]
+    places = _positions(len(times), pairs)
     ranges = {
         i: slots
         for (first, end) in pages
-        for i, slots in zip(range(first, end), _slot_ranges(first, end, profile, rows), strict=True)
+        for i, slots in _slot_ranges(first, end, profile, rows, places).items()
     }
+    pair_of = {i: run for run in pairs for i in run}
     for (old_first, old_end), (first, end) in zip(pages, pages[1:], strict=False):
         if before[first] >= profile.breaks.clear_after:
             continue  # after a long gap the whole page turns
         old = range(old_first, old_end)
         for i in range(first, end):
-            start = times[i].start
+            run = pair_of.get(i)
+            start = times[i].start if run is None else min(times[j].start for j in run)
             sung = [times[j].end for j in old if _overlap(ranges[i], ranges[j])]
             gate = max(sung, default=times[old_first].end)
             free = min(max(gate, min(gate + ra, start - lead.min)), start)
             if i == first:
                 free = min(max(free, start - lead.max), start)
             shows[i] = max(free, shows[i - 1])  # a page is never the first, so ``i`` is at least 1
+            if run is not None and i == max(run):  # the lines of a pair appear together
+                together = max(shows[j] for j in run)
+                for j in run:
+                    shows[j] = together
         for j in old:
             replaced = [shows[i] for i in range(first, end) if _overlap(ranges[i], ranges[j])]
             hides[j] = min(replaced, default=max(hides[j], shows[first]))
@@ -175,6 +286,7 @@ def place_pages(
     first_show: float,
     profile: Profile,
     rows: Sequence[int] | None = None,
+    pairs: Sequence[Run] = (),
 ) -> list[Placement]:
     """Give every line a slot, an appearance time and a time to go, a page at a time.
 
@@ -196,6 +308,9 @@ def place_pages(
         first_show: When the first page appears (after the title).
         profile: The profile.
         rows: How many slots every line takes, as for ``cut_pages``; ``None`` for one each.
+        pairs: The pairs of lines sung at once (``page_pairs``, ADR-0067): each stands on one page,
+            the first voice's lines above the second's, and appears and goes together; with
+            ``page.turn: line`` it is due when the earlier of its lines starts.
 
     Returns:
         The placement of every line (its first slot).
@@ -203,7 +318,7 @@ def place_pages(
     if not times:
         return []
     rows = [1] * len(times) if rows is None else rows
-    pages = cut_pages(times, profile, rows)
+    pages = cut_pages(times, profile, rows, pairs)
     before = [silence.before for silence in gaps(times)]
     sung = [max(line.end for line in times[first:end]) for first, end in pages]
     shows = [first_show]
@@ -219,13 +334,11 @@ def place_pages(
     line_hides = [hides[number] for number in number_of]
     if profile.page.turn == "line":
         line_shows, line_hides = _turn_by_line(
-            times, pages, profile, rows, (line_shows, line_hides)
+            times, pages, profile, rows, (line_shows, line_hides), pairs
         )
-    placements: list[Placement] = []
+    places = _positions(len(times), pairs)
+    placements: list[Placement | None] = [None] * len(times)
     for number, (first, end) in enumerate(pages):
-        top = (profile.slots - sum(rows[first:end])) // 2
-        placements += [
-            Placement(top + sum(rows[first:index]), line_shows[index], line_hides[index], number)
-            for index in range(first, end)
-        ]
-    return placements
+        for index, slots in _slot_ranges(first, end, profile, rows, places).items():
+            placements[index] = Placement(slots.start, line_shows[index], line_hides[index], number)
+    return [placement for placement in placements if placement is not None]

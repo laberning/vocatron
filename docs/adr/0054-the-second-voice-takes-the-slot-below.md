@@ -2,7 +2,7 @@
 id: ADR-0054
 status: accepted
 date: 2026-11-12
-superseded_by: null
+superseded_by: "ADR-0066 (in part: a pair wider than a block turns by rows); ADR-0067 (in part: the page looks and a one-slot look show such lines together; only scroll mode shows them one after the other)"
 ---
 
 # ADR-0054: The second voice takes the slot below

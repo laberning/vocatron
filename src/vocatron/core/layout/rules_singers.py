@@ -68,13 +68,26 @@ def rule_16_singers(scene: Scene, profile: Profile) -> None:
 def rule_17_slots(scene: Scene, profile: Profile) -> None:
     """Never more lines sung at the same time than slots (lines are never merged).
 
-    In scroll mode one line is sung at a time: the column has one current place.
+    Lines of the two voices that share a slot, one on each of its rows, count as one (a look with
+    one slot of two rows, ADR-0067); two lines of a slot sung at once are never of one voice or in
+    one row. In scroll mode one line is sung at a time: the column has one current place.
     """
     lines = scene.lines()
     most = 1 if scene.scroll is not None else profile.slots  # the column has one current line
     for line in lines:
         singing = [x for x in lines if x.sing_start < line.sing_start + EPS < x.sing_end]
-        need(len(singing) < most + 1, "rule 17: more lines sung than slots")
+        shared = sum(
+            1
+            for index, x in enumerate(singing)
+            for y in singing[:index]
+            if y.slot == x.slot and y.voice != x.voice and y.row != x.row
+        )  # one line of each voice in the two rows of a slot count as one
+        need(len(singing) - shared < most + 1, "rule 17: more lines sung than slots")
+        need(
+            all(x.slot != y.slot or (x.voice != y.voice and x.row != y.row)
+                for index, x in enumerate(singing) for y in singing[:index]),
+            "rule 17: two lines sung at once share a row",
+        )  # fmt: skip
 
 
 def rule_20_transitions(scene: Scene, profile: Profile) -> None:

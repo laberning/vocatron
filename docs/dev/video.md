@@ -381,12 +381,15 @@ Choices the rules leave open:
   one starts, and two lines that start together, less than `TOGETHER_SECONDS` apart, share the
   time of the earlier one, half each, so the lines after them are never pushed back) and leaves
   the two voices overlapping. `LineElement.voice` (`layout.json` v12) holds the voice and
-  `LineElement.colours` the tint. Looks that stack two lines (below) keep them; the others (page
-  mode, a single slot, scroll mode) get `one_after_another` over all lines in `layout` and the
-  shortfall `overlap`, which the layout stage logs ("lines 3, 4 sung at once are shown one after
-  the other in this look"). ASS switches the colours (`\1c\2c\3c`) in the
-  block of the first syllable of a turn, and the enhanced LRC writes a mark where the singers
-  change.
+  `LineElement.colours` the tint. Looks that stack two lines (below), page mode and a single slot
+  of two rows (ADR-0067, below) keep them where there is room. Scroll mode gets
+  `one_after_another` over all lines in `layout`; in the other looks the stretches that have no
+  room (`together.stretches`: chains of overlapping lines; found by `_fit_all` as `Fitting.loose`)
+  get `together.one_after_another_in`, which squeezes those stretches and the lines they push
+  into. Both add the shortfall `overlap` naming the lines, which the layout stage logs ("lines 3,
+  4 sung at once are shown one after the other in this look"). ASS switches the colours
+  (`\1c\2c\3c`) in the block of the first syllable of a turn, and the enhanced LRC writes a mark
+  where the singers change.
 - **Two lines sung at once** (line mode with at least two slots, with or without blocks, ADR-0054):
   `place.units` finds the lyric lines (the parts a lyric line was split into, among the lines of
   its voice) and `place.pair_runs` pairs a first-voice and a second-voice lyric line that follow
@@ -416,7 +419,10 @@ Choices the rules leave open:
   `_place_blocks` counts `max(numbers)` groups, `build._sort_elements` keeps `Scene.lines()` in
   sung order, and rule 10 (`_appearing_order`) and the earliest appearance of rule 5
   (`_previous_start`) take the lines in the order they appear: group by group, in a group in
-  sung order. A pair
+  sung order. A line waits only for the line sung last before it among the lines before it in
+  that order (`place.shown_before`, `rules_showing._line_before`): when the group of such a pair turns line
+  by line, its later line may appear only shortly before it is sung, and a line of the next group
+  sung earlier keeps its lead-in instead of waiting for it. A pair
   of more than two rows that fits a larger block (`block` 3 or more) still has a group to itself.
   A slot is never given to a line while its line is sung:
   `_free_at` frees it at the earliest when its line ends, and `_show` never shows a line before
@@ -428,7 +434,29 @@ Choices the rules leave open:
   top row and fills the slots of all its lines) and 23 (the rows of a group are `stacked`) know
   pairs through `rules_base.pairs` and `lyric_lines`. `tests/fast/core/layout/test_overlap.py` has
   the cases and a property test of random duets, with long lines that split, over every built-in
-  line and block look.
+  line and block look; `test_together.py` has the page and one-slot cases and a property test of
+  random duets over the page looks and `one-line-preview`.
+- **Two lines sung at once in pages** (ADR-0067): `pages.page_pairs` takes the pairs of
+  `place.pair_runs` whose rows fit a page. `cut_pages` never cuts inside a pair (`pairs`), the
+  placement shows a pair on one page with the first voice's lines above the second's whichever
+  starts first (`_positions` gives each line its place on the page, `_slot_ranges` the slots), and
+  with `page.turn: line` both lines are due when the earlier one starts and appear together
+  (`_turn_by_line`). A stretch with more rows than `slots` between two places a page may be cut
+  (`pages.crowded`) has no room: its phrases are squeezed one after the other beforehand
+  (`together.page_loose`, `build._fit_together`), so `cut_pages` still raises only for a single
+  line that fits no page. Rule 10 takes the slots of a page in any order, rule 5 lets a line of a
+  pair appear no sooner than both could.
+- **Two lines sung at once in a slot of two rows** (`one-line-preview`, ADR-0067):
+  `together.one_slot_pairs` finds the stretches of exactly two lines of different voices and fits
+  them with `fit.fit_pair`: each on one row (shrunk, never wrapped or split) at the smaller of the
+  two sizes, not below `font.min_size`. The pair is one `Fitted` whose `rows` are the two lines,
+  first voice first; `Fitted.start` and `end` are the earliest start and the latest end of its
+  rows, which the placement, the previews, the countdown and the lead-in use. The rows keep their
+  spans, voice and colours, so ASS and CD+G need no change. Any other stretch (three lines, a line
+  that needs two rows, a look with one row per slot) is squeezed. The scene rules follow:
+  `rules_base.line_starts` is when a block starts (its earliest row), rule 4 lets rows of two
+  voices be sung together, and rule 17 counts slots (two lines of one slot sung at once must be of
+  different voices and rows).
 `RenderStage` writes the enhanced LRC with `syllables.voices` (`lrc.enhanced_lrc`: `{&}` before a
 second-voice line, the lines in time order).
 

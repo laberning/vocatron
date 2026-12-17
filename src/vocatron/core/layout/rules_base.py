@@ -54,6 +54,19 @@ def is_later_row(lines: Sequence[LineElement], index: int) -> bool:
     return lines[index].row > 0
 
 
+def line_starts(lines: Sequence[LineElement]) -> list[float]:
+    """Return for every line when it starts to be sung: a block from its earliest row on.
+
+    The rows of a line wrapped onto rows are sung in turn, so that is the first row; the rows of
+    two lines sung at once in one slot (ADR-0067) may start in either order.
+    """
+    starts = [line.sing_start for line in lines]
+    for index, line in enumerate(lines):
+        head = index - line.row
+        starts[head] = min(starts[head], line.sing_start)
+    return [starts[index - line.row] for index, line in enumerate(lines)]
+
+
 def gaps(lines: Sequence[LineElement]) -> list[Gap]:
     """Return the silence before every line, counting from the start of the song for the first.
 
@@ -61,9 +74,10 @@ def gaps(lines: Sequence[LineElement]) -> list[Gap]:
     """
     found: list[Gap] = []
     ended = 0.0
+    starts = line_starts(lines)
     for index, line in enumerate(lines):
         silence = (
-            0.0 if is_later_row(lines, index) else round((line.sing_start - ended) * 1000) / 1000
+            0.0 if is_later_row(lines, index) else round((starts[index] - ended) * 1000) / 1000
         )
         found.append(Gap(silence, ended))  # rounded as the scene
         ended = max(ended, line.sing_end)
@@ -119,8 +133,8 @@ def line_groups(lines: Sequence[LineElement], profile: Profile) -> list[int]:
     if profile.block == 1:
         found = {index: number for number, index in enumerate(firsts)}
     else:
-        ends = line_ends(lines)  # a line is sung until its last row is
-        times = [Times(lines[i].sing_start, ends[i]) for i in firsts]
+        ends, starts = line_ends(lines), line_starts(lines)  # a line is sung until its last row is
+        times = [Times(starts[i], ends[i]) for i in firsts]
         numbers = groups(
             times, [lines[i].part for i in firsts], profile, [lines[i].voice for i in firsts]
         )
@@ -222,8 +236,8 @@ def _first_rows(
     which part of its lyric line each is (``Fitted.part``).
     """
     firsts = [i for i in range(len(lines)) if not is_later_row(lines, i)]
-    ends = line_ends(lines)
-    times = [Times(lines[i].sing_start, ends[i]) for i in firsts]
+    ends, starts = line_ends(lines), line_starts(lines)
+    times = [Times(starts[i], ends[i]) for i in firsts]
     return firsts, times, [lines[i].voice for i in firsts], [lines[i].part for i in firsts]
 
 

@@ -12,6 +12,7 @@ from vocatron.core.layout.rules_base import (
     ROUNDING,
     TOLERANCE,
     gaps,
+    line_starts,
     need,
 )
 from vocatron.core.profiles.model import Profile
@@ -30,13 +31,13 @@ def scene_beat(scene: Scene, profile: Profile) -> float | None:
     return None if scene.bpm is None else countdown_beat(scene.bpm, profile.countdown.count)
 
 
-def counts_in(countdown: CountdownElement, line: LineElement, beat: float | None) -> bool:
-    """Return whether ``countdown`` counts in ``line``: it ends where ``countdown_end`` says.
+def counts_in(countdown: CountdownElement, start: float, beat: float | None) -> bool:
+    """Return whether ``countdown`` counts in a line sung from ``start``: it ends where it should.
 
     The end is taken with the scene's beat (``beat``) or with the countdown's own, so a countdown
     with a wrong beat still belongs to its line and its beat is reported by rule 13.
     """
-    ends = {countdown_end(line.sing_start, beat), countdown_end(line.sing_start, countdown.beat)}
+    ends = {countdown_end(start, beat), countdown_end(start, countdown.beat)}
     return any(abs(countdown.end - end) <= TOLERANCE for end in ends)
 
 
@@ -62,15 +63,19 @@ def _rest_start(line: LineElement) -> float:
     return before[-1] if before else line.path[0].time
 
 
-def _floors(scene: Scene, profile: Profile, line: LineElement, ended: float) -> tuple[float, float]:
+def _floors(
+    scene: Scene, profile: Profile, line: LineElement, start: float, ended: float
+) -> tuple[float, float]:
     """Return the earliest a countdown before ``line`` may start, and where it must start early.
+
+    ``start`` is when the line starts to be sung (``line_starts``).
 
     The first is the hard floor: the end of the line before, of a title or break screen, and in
     scroll mode of the glide into the line. The second is where a countdown with fewer beats than
     wanted is judged: in scroll mode the hard floor moves with the glide, so it is the end of the
     line, title or break screen before it plus the longest glide and wipe shift.
     """
-    floor = _countdown_floor(scene, line.sing_start, ended)
+    floor = _countdown_floor(scene, start, ended)
     if scene.scroll is None:
         return floor, floor
     slack = scene.scroll.glide + max(profile.wipe.offset, 0.0)
@@ -122,12 +127,13 @@ def rule_13_countdown(scene: Scene, profile: Profile) -> None:
     beat = scene_beat(scene, profile)
     lines = scene.lines()
     countdowns = [e for e in scene.elements if isinstance(e, CountdownElement)]
+    starts = line_starts(lines)
     for index, gap in enumerate(gaps(lines)):
         if gap.before < profile.countdown.min_gap:
             continue
-        sing_start = lines[index].sing_start
-        found = [c for c in countdowns if counts_in(c, lines[index], beat)]
-        floor, soft = floors = _floors(scene, profile, lines[index], gap.ended)
+        sing_start = starts[index]
+        found = [c for c in countdowns if counts_in(c, sing_start, beat)]
+        floor, soft = floors = _floors(scene, profile, lines[index], sing_start, gap.ended)
         if not found:  # the line appears as it is sung (and is reported), so there is no time
             room = countdown_end(sing_start, beat) - soft
             appears = lines[index].start >= sing_start - TOLERANCE and scene.scroll is None
@@ -221,10 +227,10 @@ def rule_14_title(scene: Scene, profile: Profile) -> None:
     lines = scene.lines()
     if not lines or not profile.title.fields:
         return
-    first = lines[0]
+    first, begins = lines[0], line_starts(lines)[0]  # a pair starts with its earlier line
     if not titles:
         need(
-            first.sing_start < profile.lead_in.min + profile.title.min_short + TOLERANCE,
+            begins < profile.lead_in.min + profile.title.min_short + TOLERANCE,
             "rule 14: the title screen is missing",
         )
         return
@@ -234,7 +240,7 @@ def rule_14_title(scene: Scene, profile: Profile) -> None:
     _rule_14_mark(title, profile)
     length = title.end - title.start
     short = any(s.kind == "title" for s in scene.shortfalls)
-    if first.sing_start >= profile.title.min + profile.lead_in.target:
+    if begins >= profile.title.min + profile.lead_in.target:
         need(length >= profile.title.min - TOLERANCE, "rule 14: the title is too short")
     else:
         need(length >= profile.title.min_short - TOLERANCE or short, "rule 14: shortened too far")

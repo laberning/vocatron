@@ -101,7 +101,12 @@ def rule_4_alignment(scene: Scene, profile: Profile) -> None:
                 below = above.slot + profile.page.slot_per_row
                 need(line.slot == below, f"rule 4: row {index} is not in the slot it belongs in")
             need(line.box.y >= above.box.bottom - TOLERANCE, f"rule 4: row {index} is not below")
-            need(line.sing_start >= above.sing_end - TOLERANCE, f"rule 4: row {index} sung early")
+            # the rows of a line are sung in turn; the rows of two lines sung at once are not
+            sung_at_once = above.voice != line.voice
+            need(
+                sung_at_once or line.sing_start >= above.sing_end - TOLERANCE,
+                f"rule 4: row {index} sung early",
+            )
         if profile.align == "center":
             middle = line.box.x + line.box.w / 2
             need(abs(middle - (scene.safe.x + scene.safe.w / 2)) <= TOLERANCE, f"rule 4: {index}")

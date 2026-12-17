@@ -612,14 +612,15 @@ def _place_blocks(
     middle of the stack) and appear together, once the block is free
     (``_free_at`` after the last line in the block, and after all its lines are sung). The
     lines in the block go at that moment. ``lead_in.max`` counts before the first line of the
-    group. After a long gap the blocks start again (rule 22). When every block still holds a line
-    that is being sung as the group starts, the group falls back to turning line by line: each of
-    its lines takes the slot whose line ended first, as with ``block: 1``; the blocks go on
-    afterwards (``falls_back``). A group also falls back when its best block frees less than
-    ``lead_in.min`` before it starts while a line of the other voice is still sung then
-    (``kept_lead_in``, ADR-0054). The rows of a group of several blocks count as ended block by
-    block then (``_slot_ends`` with ``block``), so a line may take a sung row of such a group
-    while the group's row in the other block is still sung.
+    group. A group or line appears no sooner than the line sung last before it among the lines
+    placed so far (``shown_before``). After a long gap the blocks start again (rule 22). When
+    every block still holds a line that is being sung as the group starts, the group falls back
+    to turning line by line: each of its lines takes the slot whose line ended first, as with
+    ``block: 1``; the blocks go on afterwards (``falls_back``). A group also falls back when its
+    best block frees less than ``lead_in.min`` before it starts while a line of the other voice
+    is still sung then (``kept_lead_in``, ADR-0054). The rows of a group of several blocks count
+    as ended block by block then (``_slot_ends`` with ``block``), so a line may take a sung row of
+    such a group while the group's row in the other block is still sung.
     """
     numbers = groups(times, parts, profile, voices)
     pair_of = {
@@ -639,7 +640,7 @@ def _place_blocks(
     silences = gaps(times)
     ends = [line.end for line in times]
     cleared = 0.0  # when the screen is empty after the last long gap
-    latest = 0.0  # when the line before appeared
+    placed: list[int] = []  # the lines in the order they were placed
     for group in members:
         first = group[0]
         if first and silences[first].before >= profile.breaks.clear_after:
@@ -652,10 +653,11 @@ def _place_blocks(
             for index in group:
                 ended = _slot_ends(times, last_in_slot)
                 slot = first_of_run(ended, [times[index].start])
-                floor = max(cleared, latest)
-                latest = _line_show(times, index, last_in_slot[slot], floor, profile)
-                _hand_over(hides, last_in_slot, slot, index, latest)
-                shows[index], slots[index] = latest, slot
+                floor = max(cleared, shown_before(placed, shows, index))
+                show = _line_show(times, index, last_in_slot[slot], floor, profile)
+                _hand_over(hides, last_in_slot, slot, index, show)
+                shows[index], slots[index] = show, slot
+                placed.append(index)
             continue
         top = first_of_run(block_ends(ended, block), [times[first].start])
         before = [i for i in last_in_slot[block * top : block * (top + 1)] if i is not None]
@@ -668,7 +670,7 @@ def _place_blocks(
         show = (
             min(first_show, start)
             if first == 0
-            else _show(free, max(cleared, latest), start, profile)
+            else _show(free, max(cleared, shown_before(placed, shows, first)), start, profile)
         )
         for index in before:
             hides[index] = min(hides[index], show)
@@ -677,9 +679,27 @@ def _place_blocks(
         for row, index in enumerate(rows):
             shows[index], slots[index] = show, where[row]
             last_in_slot[where[row]] = index
-        latest = show
+        placed += group
     hides = in_order(hides, [line.end for line in times])
     return [Placement(s, a, h) for s, a, h in zip(slots, shows, hides, strict=True)]
+
+
+def shown_before(placed: Sequence[int], shows: Sequence[float], index: int) -> float:
+    """Return when the line sung last before line ``index``, of the lines placed so far, appeared.
+
+    A line or group appears no sooner than the line sung before it, but a line of a pair turned
+    by rows (ADR-0066) can be placed before a line sung earlier; when its group turns line by line
+    it may appear only shortly before it is sung, and the earlier line must not wait for it, or it
+    would lose its lead-in. In a song of one voice, whose groups are runs of lines in sung order,
+    that is the line placed last. 0 when there is none.
+
+    Args:
+        placed: The lines placed so far, in the order they were placed.
+        shows: When each placed line appears.
+        index: The line, or the first line of the group, to place (lines are in sung order).
+    """
+    before = max((i for i in placed if i < index), default=None)
+    return 0.0 if before is None else shows[before]
 
 
 def group_slots(block: int, size: int, profile: Profile) -> list[int]:
