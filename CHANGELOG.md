@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Installation
 
 - One command installs, updates and removes Vocatron on Linux and WSL2 (x86-64): the install
@@ -56,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time. A song that is made again is laid out and rendered again; separation and alignment are
   kept.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-11-22
 
 The first public release: a song and its lyrics become a karaoke video, locally, from one command.
 German and English songs are supported.

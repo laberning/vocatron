@@ -1,6 +1,6 @@
 [project]
 name = "vocatron"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn a song and its lyrics into a karaoke track, locally, with as little manual work as possible."
 readme = "README.md"
 license = "MIT"
